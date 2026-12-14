@@ -1,0 +1,40 @@
+package order
+
+import (
+	"context"
+	"strings"
+
+	"github.com/TheaCOLINOT/go-project/internal/domain/order"
+)
+
+type AdminRepository interface {
+	ListAll(context.Context) ([]order.Order, error)
+	GetAny(ctx context.Context, code string) (order.Details, error)
+	Options(context.Context) (order.Options, error)
+	Create(ctx context.Context, actor, email string, items []order.Selection) (order.Order, error)
+}
+
+type AdminService struct{ orders AdminRepository }
+
+func NewAdmin(repo AdminRepository) *AdminService { return &AdminService{orders: repo} }
+
+func (s *AdminService) List(ctx context.Context) ([]order.Order, error) { return s.orders.ListAll(ctx) }
+
+func (s *AdminService) Get(ctx context.Context, code string) (order.Details, error) {
+	return s.orders.GetAny(ctx, code)
+}
+
+func (s *AdminService) Options(ctx context.Context) (order.Options, error) {
+	return s.orders.Options(ctx)
+}
+
+func (s *AdminService) Create(ctx context.Context, actor, email string, items []order.Selection) (order.Order, error) {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return order.Order{}, order.ErrCustomer
+	}
+	if err := order.ValidateSelection(items); err != nil {
+		return order.Order{}, err
+	}
+	return s.orders.Create(ctx, actor, email, items)
+}

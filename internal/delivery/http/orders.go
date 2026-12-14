@@ -56,6 +56,10 @@ func (h orderRoutes) get(w http.ResponseWriter, r *http.Request, account user.Us
 
 func writeOrderError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, order.ErrCustomer):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, order.ErrSelection):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, order.ErrInvalidAmount), errors.Is(err, payment.ErrCard):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, order.ErrEmpty), errors.Is(err, order.ErrUnavailable), errors.Is(err, payment.ErrCartChanged):

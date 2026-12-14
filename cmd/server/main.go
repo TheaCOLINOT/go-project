@@ -50,8 +50,12 @@ func run() error {
 	paymentService := applicationpayment.New(postgres.NewPaymentRepository(db))
 
 	server := &http.Server{
-		Addr:              config.HTTPAddress(),
-		Handler:           deliveryhttp.NewRouter(authService, userService, deliveryhttp.OrderRoutes(orderService), deliveryhttp.PaymentRoutes(paymentService)),
+		Addr: config.HTTPAddress(),
+		Handler: deliveryhttp.NewRouter(authService, userService,
+			deliveryhttp.OrderRoutes(orderService),
+			deliveryhttp.PaymentRoutes(paymentService),
+			deliveryhttp.AdminOrderRoutes(applicationorder.NewAdmin(orders)),
+		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

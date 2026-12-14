@@ -1,0 +1,80 @@
+package http
+
+import (
+	"net/http"
+
+	orders "github.com/TheaCOLINOT/go-project/internal/application/order"
+	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
+	"github.com/TheaCOLINOT/go-project/internal/domain/order"
+	"github.com/TheaCOLINOT/go-project/internal/domain/user"
+)
+
+type adminRoutes struct{ service *orders.AdminService }
+
+func AdminOrderRoutes(service *orders.AdminService) Module { return adminRoutes{service} }
+
+func adminOnly(auth authUseCases, handle accountHandler) http.Handler {
+	return authenticated(auth, func(w http.ResponseWriter, r *http.Request, account user.User) {
+		if account.Role != "admin" {
+			writeError(w, http.StatusForbidden, "accès administrateur requis")
+			return
+		}
+		handle(w, r, account)
+	})
+}
+
+func (h adminRoutes) register(mux *http.ServeMux, auth authUseCases) {
+	mux.Handle("GET /api/admin/orders", adminOnly(auth, h.list))
+	mux.Handle("GET /api/admin/orders/{code}", adminOnly(auth, h.get))
+	mux.Handle("GET /api/admin/orders/options", adminOnly(auth, h.options))
+	mux.Handle("POST /api/admin/orders", adminOnly(auth, h.create))
+}
+
+func (h adminRoutes) list(w http.ResponseWriter, r *http.Request, _ user.User) {
+	result, err := h.service.List(r.Context())
+	if err != nil {
+		writeOrderError(w, err)
+		return
+	}
+	writeOrders(w, result)
+}
+
+func (h adminRoutes) get(w http.ResponseWriter, r *http.Request, _ user.User) {
+	result, err := h.service.Get(r.Context(), r.PathValue("code"))
+	if err != nil {
+		writeOrderError(w, err)
+		return
+	}
+	writeDetails(w, result)
+}
+
+func (h adminRoutes) options(w http.ResponseWriter, r *http.Request, _ user.User) {
+	opts, err := h.service.Options(r.Context())
+	if err != nil {
+		writeOrderError(w, err)
+		return
+	}
+	result := dto.Options{Customers: append([]string{}, opts.Customers...), Products: []dto.ProductChoice{}}
+	for _, p := range opts.Products {
+		result.Products = append(result.Products, dto.ProductChoice{Code: p.Code, Name: p.Name, Price: p.PriceTTC, Stock: p.Stock})
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (h adminRoutes) create(w http.ResponseWriter, r *http.Request, admin user.User) {
+	var req dto.CreateOrder
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, 400, "commande invalide")
+		return
+	}
+	items := make([]order.Selection, len(req.Items))
+	for i, item := range req.Items {
+		items[i] = order.Selection{Code: item.Code, Quantity: item.Quantity}
+	}
+	o, err := h.service.Create(r.Context(), admin.ID, req.Email, items)
+	if err != nil {
+		writeOrderError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, summary(o))
+}
