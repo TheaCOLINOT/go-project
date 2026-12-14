@@ -13,6 +13,7 @@ import (
 
 	applicationauth "github.com/TheaCOLINOT/go-project/internal/application/auth"
 	applicationorder "github.com/TheaCOLINOT/go-project/internal/application/order"
+	applicationpayment "github.com/TheaCOLINOT/go-project/internal/application/payment"
 	applicationuser "github.com/TheaCOLINOT/go-project/internal/application/user"
 	"github.com/TheaCOLINOT/go-project/internal/config"
 	deliveryhttp "github.com/TheaCOLINOT/go-project/internal/delivery/http"
@@ -46,10 +47,11 @@ func run() error {
 	userService := applicationuser.New(users)
 	orders := postgres.NewOrderRepository(db)
 	orderService := applicationorder.New(orders)
+	paymentService := applicationpayment.New(postgres.NewPaymentRepository(db))
 
 	server := &http.Server{
 		Addr:              config.HTTPAddress(),
-		Handler:           deliveryhttp.NewRouter(authService, userService, deliveryhttp.OrderRoutes(orderService)),
+		Handler:           deliveryhttp.NewRouter(authService, userService, deliveryhttp.OrderRoutes(orderService), deliveryhttp.PaymentRoutes(paymentService)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

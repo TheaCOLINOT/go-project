@@ -8,6 +8,7 @@ import (
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/middleware"
 	"github.com/TheaCOLINOT/go-project/internal/domain/order"
+	"github.com/TheaCOLINOT/go-project/internal/domain/payment"
 	"github.com/TheaCOLINOT/go-project/internal/domain/user"
 )
 
@@ -55,6 +56,10 @@ func (h orderRoutes) get(w http.ResponseWriter, r *http.Request, account user.Us
 
 func writeOrderError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, order.ErrInvalidAmount), errors.Is(err, payment.ErrCard):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, order.ErrEmpty), errors.Is(err, order.ErrUnavailable), errors.Is(err, payment.ErrCartChanged):
+		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, order.ErrNotFound):
 		writeError(w, http.StatusNotFound, order.ErrNotFound.Error())
 	default:
