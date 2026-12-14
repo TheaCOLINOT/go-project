@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
+	"github.com/TheaCOLINOT/go-project/internal/domain/order"
 )
 
 func (m *Model) login() tea.Cmd {
@@ -15,6 +17,19 @@ func (m *Model) login() tea.Cmd {
 		body := map[string]string{"email": strings.TrimSpace(form.GetString("email")), "password": form.GetString("password")}
 		return request(m, "POST", "/auth/login", body, func(session loginResponse) tea.Cmd {
 			m.api.token = session.Token
+			if m.admin && session.User.Role != "admin" {
+				client := m.api
+				m.api.token = ""
+				m.loading = true
+				return func() tea.Msg {
+					_ = client.request(context.Background(), "POST", "/auth/logout", nil, nil)
+					return response(func() tea.Cmd {
+						m.loading = false
+						m.notice = "Ce compte ne dispose pas des droits administrateur."
+						return m.login()
+					})
+				}
+			}
 			m.email = session.User.Email
 			m.notice = ""
 			return m.home()
@@ -28,6 +43,9 @@ func (m *Model) login() tea.Cmd {
 func (m *Model) home() tea.Cmd {
 	if m.api.token == "" {
 		return m.login()
+	}
+	if m.admin {
+		return m.adminMenu()
 	}
 	return m.showForm("Mes achats", func(f *huh.Form) tea.Cmd {
 		switch f.GetString("action") {
@@ -45,8 +63,15 @@ func (m *Model) home() tea.Cmd {
 	))
 }
 
+func (m *Model) orderPath() string {
+	if m.admin {
+		return "/admin/orders"
+	}
+	return "/orders"
+}
+
 func (m *Model) list() tea.Cmd {
-	return request(m, "GET", "/orders", nil, func(orders []dto.Order) tea.Cmd {
+	return request(m, "GET", m.orderPath(), nil, func(orders []dto.Order) tea.Cmd {
 		if len(orders) == 0 {
 			m.notice = "Aucune commande pour le moment."
 			return m.home()
@@ -54,6 +79,9 @@ func (m *Model) list() tea.Cmd {
 		choices := make([]huh.Option[string], 0, len(orders))
 		for _, o := range orders {
 			label := fmt.Sprintf("%s   %s   %-20s  %s", o.Code, o.CreatedAt.Local().Format("02/01/06"), statusLabel(o.Status), money(o.Total))
+			if m.admin {
+				label += "   " + clean(o.Email)
+			}
 			choices = append(choices, huh.NewOption(label, o.Code))
 		}
 		return m.showForm("Commandes", func(f *huh.Form) tea.Cmd {
@@ -63,14 +91,20 @@ func (m *Model) list() tea.Cmd {
 }
 
 func (m *Model) details(code string) tea.Cmd {
-	return request(m, "GET", "/orders/"+url.PathEscape(code), nil, func(d dto.OrderDetails) tea.Cmd {
+	return request(m, "GET", m.orderPath()+"/"+url.PathEscape(code), nil, func(d dto.OrderDetails) tea.Cmd {
 		text := d.CreatedAt.Local().Format("02/01/2006 à 15:04") + "   ·   " + statusLabel(d.Status) + "\n"
+		if m.admin {
+			text += "Client · " + clean(d.Email) + "\n"
+		}
 		if d.Reason != nil {
 			text += "Motif d’annulation — " + clean(*d.Reason) + "\n"
 		}
 		text += "\n" + receipt(d.Items, d.Total) + "\n\nSuivi de la commande"
 		for _, change := range d.History {
 			text += "\n" + change.At.Local().Format("02/01/06 15:04") + "   " + statusLabel(change.Status)
+		}
+		if m.admin && len(order.Next(d.Status)) > 0 {
+			return m.showPage(d.Code, text, "Entrée · modifier le statut   ", func() tea.Cmd { return m.changeStatus(d) })
 		}
 		return m.showPage(d.Code, text, "Entrée · liste   ", m.list)
 	})

@@ -22,13 +22,25 @@ func TestClientNavigation(t *testing.T) {
 	mux.HandleFunc("GET /api/orders/CMD-ABC123", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"business_id":"CMD-ABC123","status":"paid","total_ttc_cents":1299,"items":[{"name":"Carnet","quantity":1,"unit_price_ttc_cents":1299}]}`)
 	})
+	p, waitFor := startScreen(t, mux, NewClient())
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	waitFor("Mes commandes")
+	p.Send(enter)
+	waitFor("CMD-ABC123")
+	p.Send(enter)
+	waitFor("Carnet")
+	p.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
+	waitFor("Payer mon panier")
+}
+
+func startScreen(t *testing.T, mux *http.ServeMux, m *Model) (*tea.Program, func(string)) {
 	server := httptest.NewServer(mux)
-	defer server.Close()
+	t.Cleanup(server.Close)
 	t.Setenv("API_URL", server.URL)
-	m := NewClient()
+	m.api = newClient()
 	p := tea.NewProgram(m, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
 	go p.Run()
-	defer p.Kill()
+	t.Cleanup(p.Kill)
 	waitFor := func(want string) {
 		t.Helper()
 		var last string
@@ -53,11 +65,28 @@ func TestClientNavigation(t *testing.T) {
 	p.Send(enter)
 	p.Send(tea.PasteMsg{Content: "motdepasse"})
 	p.Send(enter)
-	waitFor("Mes commandes")
+	return p, waitFor
+}
+
+func TestAdminNavigation(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"access_token":"test","user":{"email":"lea@example.org","role":"admin"}}`)
+	})
+	mux.HandleFunc("GET /api/admin/orders/options", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"customers":["ines@example.org"],"products":[{"business_id":"PDT-ABC123","name":"Carnet","unit_price_ttc_cents":1299,"stock":4}]}`)
+	})
+	p, waitFor := startScreen(t, mux, NewAdmin())
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	waitFor("Créer une commande")
+	p.Send(tea.KeyPressMsg{Code: tea.KeyDown})
 	p.Send(enter)
-	waitFor("CMD-ABC123")
+	waitFor("Choisir un client")
 	p.Send(enter)
 	waitFor("Carnet")
-	p.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
-	waitFor("Payer mon panier")
+	p.Send(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	p.Send(enter)
+	waitFor("Quantités")
+	p.Send(enter)
+	waitFor("Total TTC")
 }

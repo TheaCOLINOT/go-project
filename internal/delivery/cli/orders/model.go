@@ -51,6 +51,9 @@ func (m *Model) Close() error {
 }
 
 func (m *Model) resize(w, h int) {
+	if w < 1 || h < 1 {
+		return
+	}
 	m.width = max(25, min(90, w-4))
 	m.height = max(5, h-10)
 	m.page.SetWidth(m.width)
