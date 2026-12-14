@@ -146,17 +146,18 @@ func (m *Model) preview() tea.Cmd {
 
 func (m *Model) card(p dto.Preview) tea.Cmd {
 	return m.showForm("Paiement simulé · "+money(p.Total), func(f *huh.Form) tea.Cmd {
-		if !f.GetBool("confirm") {
-			return m.home()
-		}
 		body := dto.Payment{Version: p.Version, Number: f.GetString("number"), Expiry: f.GetString("expiry"), CVC: f.GetString("cvc")}
-		return request(m, "POST", "/payments", body, func(o dto.Order) tea.Cmd {
-			return m.showPage("Paiement validé", o.Code+"   ·   "+money(o.Total), "Entrée · voir la commande   ", func() tea.Cmd { return m.details(o.Code) })
-		})
+		return m.showForm("Confirmer le paiement simulé", func(confirm *huh.Form) tea.Cmd {
+			if confirm.GetString("choice") != "pay" {
+				return m.home()
+			}
+			return request(m, "POST", "/payments", body, func(o dto.Order) tea.Cmd {
+				return m.showPage("Paiement validé", o.Code+"   ·   "+money(o.Total), "Entrée · voir la commande   ", func() tea.Cmd { return m.details(o.Code) })
+			})
+		}, huh.NewSelect[string]().Key("choice").Options(huh.NewOption("Annuler", "cancel"), huh.NewOption("Payer "+money(p.Total), "pay")))
 	},
 		huh.NewInput().Key("number").Title("Carte fictive uniquement").Placeholder("4242 4242 4242 4242").EchoMode(huh.EchoModePassword),
 		huh.NewInput().Key("expiry").Title("Expiration (MM/AA)").CharLimit(5),
 		huh.NewInput().Key("cvc").Title("CVC fictif").CharLimit(4).EchoMode(huh.EchoModePassword),
-		huh.NewConfirm().Key("confirm").Title("Confirmer le paiement ?").Affirmative("Payer").Negative("Annuler"),
 	)
 }
