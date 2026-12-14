@@ -21,3 +21,8 @@ type CreateOrder struct {
 	Email string      `json:"customer_email"`
 	Items []Selection `json:"items"`
 }
+
+type StatusUpdate struct {
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
+}

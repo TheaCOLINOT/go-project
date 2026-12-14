@@ -8,6 +8,7 @@ import (
 )
 
 type AdminRepository interface {
+	ChangeStatus(ctx context.Context, actor, code, status string, reason *string) error
 	ListAll(context.Context) ([]order.Order, error)
 	GetAny(ctx context.Context, code string) (order.Details, error)
 	Options(context.Context) (order.Options, error)
@@ -15,6 +16,14 @@ type AdminRepository interface {
 }
 
 type AdminService struct{ orders AdminRepository }
+
+func (s *AdminService) ChangeStatus(ctx context.Context, actor, code, status, reason string) error {
+	detail, err := order.CancellationReason(status, reason)
+	if err != nil {
+		return err
+	}
+	return s.orders.ChangeStatus(ctx, actor, code, status, detail)
+}
 
 func NewAdmin(repo AdminRepository) *AdminService { return &AdminService{orders: repo} }
 

@@ -28,6 +28,21 @@ func (h adminRoutes) register(mux *http.ServeMux, auth authUseCases) {
 	mux.Handle("GET /api/admin/orders/{code}", adminOnly(auth, h.get))
 	mux.Handle("GET /api/admin/orders/options", adminOnly(auth, h.options))
 	mux.Handle("POST /api/admin/orders", adminOnly(auth, h.create))
+	mux.Handle("PATCH /api/admin/orders/{code}/status", adminOnly(auth, h.changeStatus))
+}
+
+func (h adminRoutes) changeStatus(w http.ResponseWriter, r *http.Request, admin user.User) {
+	var req dto.StatusUpdate
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "statut invalide")
+		return
+	}
+	err := h.service.ChangeStatus(r.Context(), admin.ID, r.PathValue("code"), req.Status, req.Reason)
+	if err != nil {
+		writeOrderError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h adminRoutes) list(w http.ResponseWriter, r *http.Request, _ user.User) {

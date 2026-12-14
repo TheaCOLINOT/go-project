@@ -56,6 +56,10 @@ func (h orderRoutes) get(w http.ResponseWriter, r *http.Request, account user.Us
 
 func writeOrderError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, order.ErrTransition):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, order.ErrReason):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, order.ErrCustomer):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, order.ErrSelection):
