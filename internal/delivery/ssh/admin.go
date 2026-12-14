@@ -43,6 +43,9 @@ func runAdmin(s ssh.Session, terminal ssh.Pty, windows <-chan ssh.Window) {
 	ctx, cancel := context.WithCancel(s.Context())
 	defer cancel()
 	model := orders.NewAdmin()
+	if terminal.Window.Width <= 0 || terminal.Window.Height <= 0 {
+		terminal.Window.Width, terminal.Window.Height = 80, 24
+	}
 	p := tea.NewProgram(model, tea.WithContext(ctx), tea.WithInput(s), tea.WithOutput(s),
 		tea.WithEnvironment([]string{"TERM=" + terminal.Term}), tea.WithoutSignalHandler(),
 		tea.WithWindowSize(terminal.Window.Width, terminal.Window.Height))
@@ -55,7 +58,9 @@ func runAdmin(s ssh.Session, terminal ssh.Pty, windows <-chan ssh.Window) {
 				if !ok {
 					return
 				}
-				p.Send(tea.WindowSizeMsg{Width: size.Width, Height: size.Height})
+				if size.Width > 0 && size.Height > 0 {
+					p.Send(tea.WindowSizeMsg{Width: size.Width, Height: size.Height})
+				}
 			}
 		}
 	}()
