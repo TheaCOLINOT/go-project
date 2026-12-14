@@ -26,7 +26,7 @@ type userUseCases interface {
 }
 
 // NewRouter creates the HTTP routes for the application.
-func NewRouter(authService authUseCases, userService userUseCases) http.Handler {
+func NewRouter(authService authUseCases, userService userUseCases, modules ...Module) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -93,7 +93,14 @@ func NewRouter(authService authUseCases, userService userUseCases) http.Handler 
 		w.WriteHeader(http.StatusNoContent)
 	})))
 
+	for _, module := range modules {
+		module.register(mux, authService)
+	}
 	return mux
+}
+
+type Module interface {
+	register(*http.ServeMux, authUseCases)
 }
 
 type credentialsRequest struct {
