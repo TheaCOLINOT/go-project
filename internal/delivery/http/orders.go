@@ -6,7 +6,6 @@ import (
 
 	orders "github.com/TheaCOLINOT/go-project/internal/application/order"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
-	"github.com/TheaCOLINOT/go-project/internal/delivery/http/middleware"
 	"github.com/TheaCOLINOT/go-project/internal/domain/order"
 	"github.com/TheaCOLINOT/go-project/internal/domain/payment"
 	"github.com/TheaCOLINOT/go-project/internal/domain/user"
@@ -16,19 +15,6 @@ type orderRoutes struct{ service *orders.Service }
 
 func OrderRoutes(service *orders.Service) Module {
 	return orderRoutes{service}
-}
-
-type accountHandler func(http.ResponseWriter, *http.Request, user.User)
-
-func authenticated(auth authUseCases, handle accountHandler) http.Handler {
-	return middleware.RequireAuth(auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		account, ok := middleware.UserFromContext(r.Context())
-		if !ok {
-			writeError(w, http.StatusUnauthorized, "authentication required")
-			return
-		}
-		handle(w, r, account)
-	}))
 }
 
 func (h orderRoutes) register(mux *http.ServeMux, auth authUseCases) {

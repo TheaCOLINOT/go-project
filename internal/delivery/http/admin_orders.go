@@ -13,16 +13,6 @@ type adminRoutes struct{ service *orders.AdminService }
 
 func AdminOrderRoutes(service *orders.AdminService) Module { return adminRoutes{service} }
 
-func adminOnly(auth authUseCases, handle accountHandler) http.Handler {
-	return authenticated(auth, func(w http.ResponseWriter, r *http.Request, account user.User) {
-		if account.Role != "admin" {
-			writeError(w, http.StatusForbidden, "accès administrateur requis")
-			return
-		}
-		handle(w, r, account)
-	})
-}
-
 func (h adminRoutes) register(mux *http.ServeMux, auth authUseCases) {
 	mux.Handle("GET /api/admin/orders", adminOnly(auth, h.list))
 	mux.Handle("GET /api/admin/orders/{code}", adminOnly(auth, h.get))

@@ -40,6 +40,23 @@ func RequireAuth(auth authenticator, next http.Handler) http.Handler {
 	})
 }
 
+func RequireAdmin(auth authenticator, next http.Handler) http.Handler {
+	return RequireAuth(auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		account, ok := UserFromContext(r.Context())
+		if !ok {
+			writeUnauthorized(w)
+			return
+		}
+		if account.Role != domainuser.RoleAdmin {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "accès administrateur requis"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
+}
+
 // UserFromContext returns the authenticated user attached by RequireAuth.
 func UserFromContext(ctx context.Context) (domainuser.User, bool) {
 	account, ok := ctx.Value(userContextKey{}).(domainuser.User)

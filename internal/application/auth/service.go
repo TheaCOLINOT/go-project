@@ -74,7 +74,7 @@ func (s *Service) Register(ctx context.Context, email, password string) (domainu
 		BusinessID:   businessID,
 		Email:        email,
 		PasswordHash: passwordHash,
-		Role:         "customer",
+		Role:         domainuser.RoleCustomer,
 	})
 	if err != nil {
 		return domainuser.User{}, fmt.Errorf("register user: %w", err)

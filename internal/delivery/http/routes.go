@@ -103,6 +103,25 @@ type Module interface {
 	register(*http.ServeMux, authUseCases)
 }
 
+type accountHandler func(http.ResponseWriter, *http.Request, domainuser.User)
+
+func (handle accountHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	account, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	handle(w, r, account)
+}
+
+func authenticated(auth authUseCases, handle accountHandler) http.Handler {
+	return middleware.RequireAuth(auth, handle)
+}
+
+func adminOnly(auth authUseCases, handle accountHandler) http.Handler {
+	return middleware.RequireAdmin(auth, handle)
+}
+
 type credentialsRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`

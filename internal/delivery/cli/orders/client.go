@@ -10,6 +10,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
 	"github.com/TheaCOLINOT/go-project/internal/domain/order"
+	"github.com/TheaCOLINOT/go-project/internal/domain/user"
 )
 
 func (m *Model) login() tea.Cmd {
@@ -17,7 +18,7 @@ func (m *Model) login() tea.Cmd {
 		body := map[string]string{"email": strings.TrimSpace(form.GetString("email")), "password": form.GetString("password")}
 		return request(m, "POST", "/auth/login", body, func(session loginResponse) tea.Cmd {
 			m.api.token = session.Token
-			if m.admin && session.User.Role != "admin" {
+			if m.admin && session.User.Role != user.RoleAdmin {
 				client := m.api
 				m.api.token = ""
 				m.loading = true
