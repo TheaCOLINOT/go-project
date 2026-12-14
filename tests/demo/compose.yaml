@@ -1,0 +1,49 @@
+name: commandes-demo
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: local_demo
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ../../migrations:/scripts:ro
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ecommerce"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: golang:1.27
+    working_dir: /src
+    volumes:
+      - ../..:/src:ro
+      - modules:/go/pkg/mod
+      - compilation:/root/.cache/go-build
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD: local_demo
+      SSH_HOST_KEY: /tmp/host_key
+      SSH_ADMIN_PUBLIC_KEY: /tmp/admin.pub
+      SSH_ADMIN_ADDR: 0.0.0.0:2222
+    ports:
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:2222:2222"
+    command: ["sh", "-ec", "go build -mod=readonly -o /tmp/ ./cmd/server ./cmd/client ./cmd/admin ./cmd/ssh-admin && exec /tmp/server"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 3s
+      start_period: 4m
+      timeout: 3s
+      retries: 5
+
+volumes:
+  modules:
+  compilation:

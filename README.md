@@ -1,8 +1,11 @@
 # go-project
 
-Squelette d'une application e-commerce en Go, organisé selon les couches
-domain, application, infrastructure et delivery. Les fichiers de structure
-ne contiennent pas encore la logique métier.
+Application e-commerce en Go organisée en quatre couches, domaine,
+application, infrastructure et interfaces.
+
+Le [guide des commandes et du paiement](docs/commandes.md) présente la
+démonstration Docker, les comptes de test, les deux interfaces terminal,
+l’accès SSH administrateur et les routes HTTP.
 
 Les conventions de code et d'architecture sont décrites dans
 [CONVENTIONS.md](CONVENTIONS.md).
@@ -92,5 +95,5 @@ Le serveur s'exécute depuis `cmd/server` :
 go run ./cmd/server
 ```
 
-Les autres exécutables sont disponibles dans `cmd/client`, `cmd/admin`,
-`cmd/ssh-client` et `cmd/ssh-admin`.
+Les interfaces de commandes sont disponibles dans `cmd/client` et `cmd/admin`.
+Le serveur SSH administrateur se trouve dans `cmd/ssh-admin`.
