@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
 )
 
 type apiClient struct {
@@ -30,11 +32,8 @@ func newClient() apiClient {
 }
 
 type loginResponse struct {
-	Token string `json:"access_token"`
-	User  struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
-	} `json:"user"`
+	Token string   `json:"access_token"`
+	User  dto.User `json:"user"`
 }
 
 func (c apiClient) request(ctx context.Context, method, path string, body, result any) error {

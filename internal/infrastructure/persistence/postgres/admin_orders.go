@@ -15,24 +15,8 @@ func (r *OrderRepository) GetAny(ctx context.Context, code string) (order.Detail
 	return r.get(ctx, nil, code)
 }
 
-func (r *OrderRepository) Options(ctx context.Context) (order.Options, error) {
-	var choices order.Options
-	customers, err := r.db.QueryContext(ctx, `SELECT email FROM users WHERE role='customer' ORDER BY email`)
-	if err != nil {
-		return choices, err
-	}
-	defer customers.Close()
-	for customers.Next() {
-		var email string
-		if err := customers.Scan(&email); err != nil {
-			return choices, err
-		}
-		choices.Customers = append(choices.Customers, email)
-	}
-	if err := customers.Err(); err != nil {
-		return choices, err
-	}
-
+func (r *OrderRepository) AvailableProducts(ctx context.Context) ([]order.ProductChoice, error) {
+	var choices []order.ProductChoice
 	rows, err := r.db.QueryContext(ctx, `SELECT business_id,name,price_ht_cents,vat_rate_basis_points,stock
         FROM products WHERE is_active AND stock>0 ORDER BY name,business_id`)
 	if err != nil {
@@ -50,7 +34,7 @@ func (r *OrderRepository) Options(ctx context.Context) (order.Options, error) {
 		if err != nil {
 			return choices, err
 		}
-		choices.Products = append(choices.Products, p)
+		choices = append(choices, p)
 	}
 	return choices, rows.Err()
 }

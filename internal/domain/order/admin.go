@@ -22,11 +22,6 @@ type ProductChoice struct {
 	Stock    int
 }
 
-type Options struct {
-	Customers []string
-	Products  []ProductChoice
-}
-
 func ValidateSelection(items []Selection) error {
 	if len(items) == 0 {
 		return ErrEmpty

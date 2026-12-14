@@ -70,7 +70,8 @@ L'API utilise le jeton Bearer délivré par `POST /api/auth/login`. Le rôle cli
 | GET | `/api/orders/{code}` | Articles, prix lors de l'achat et changements de statut |
 | GET | `/api/admin/orders` | Toutes les commandes |
 | GET | `/api/admin/orders/{code}` | Détail pour l'administration |
-| GET | `/api/admin/orders/options` | Adresses des clients et produits disponibles |
+| GET | `/api/admin/users` | Comptes sans mot de passe, filtrables par `?role=customer` ou `?role=admin` |
+| GET | `/api/admin/orders/options` | Clients et produits disponibles. Le formulaire utilise `?products_only=true` après la sélection du client. |
 | POST | `/api/admin/orders` | `customer_email` et liste `items` de couples `product_code` et `quantity` |
 | PATCH | `/api/admin/orders/{code}/status` | `status` et `reason` obligatoire pour annuler |
 

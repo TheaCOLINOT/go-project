@@ -54,7 +54,7 @@ func run() error {
 		Handler: deliveryhttp.NewRouter(authService, userService,
 			deliveryhttp.OrderRoutes(orderService),
 			deliveryhttp.PaymentRoutes(paymentService),
-			deliveryhttp.AdminOrderRoutes(applicationorder.NewAdmin(orders)),
+			deliveryhttp.AdminOrderRoutes(applicationorder.NewAdmin(orders), userService),
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

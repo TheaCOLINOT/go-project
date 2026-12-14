@@ -65,6 +65,26 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (domainu
 	return account, nil
 }
 
+func (r *UserRepository) List(ctx context.Context, role string) ([]domainuser.User, error) {
+	rows, err := r.db.QueryContext(ctx, `
+        SELECT id, business_id, email, role, is_confirmed, created_at
+        FROM users WHERE $1::text = '' OR role = $1
+        ORDER BY lower(email), id`, role)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	defer rows.Close()
+	var accounts []domainuser.User
+	for rows.Next() {
+		var u domainuser.User
+		if err := rows.Scan(&u.ID, &u.BusinessID, &u.Email, &u.Role, &u.IsConfirmed, &u.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan user: %w", err)
+		}
+		accounts = append(accounts, u)
+	}
+	return accounts, rows.Err()
+}
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }

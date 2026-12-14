@@ -82,8 +82,9 @@ func TestOrders(t *testing.T) {
 	accounts := auth.New(customers, postgres.NewAuthTokenRepository(db), testHasher{})
 	repo := postgres.NewOrderRepository(db)
 	pay := postgres.NewPaymentRepository(db)
-	router := api.NewRouter(accounts, users.New(customers),
-		api.OrderRoutes(orders.New(repo)), api.AdminOrderRoutes(orders.NewAdmin(repo)),
+	userService := users.New(customers)
+	router := api.NewRouter(accounts, userService,
+		api.OrderRoutes(orders.New(repo)), api.AdminOrderRoutes(orders.NewAdmin(repo), userService),
 		api.PaymentRoutes(payments.New(pay)))
 	ctx := context.Background()
 	login := func(email string) string {
@@ -136,6 +137,17 @@ func TestOrders(t *testing.T) {
 		}
 	}
 	check(call(customer, "GET", "admin/orders", nil), 403, nil)
+	check(call(customer, "GET", "admin/users", nil), 403, nil)
+	check(call(admin, "GET", "admin/users?role=invalid", nil), 400, nil)
+	var accountsList []dto.User
+	check(call(admin, "GET", "admin/users", nil), 200, &accountsList)
+	if len(accountsList) != 3 || accountsList[0].Role != "admin" {
+		t.Fatal(accountsList)
+	}
+	check(call(admin, "GET", "admin/users?role=customer", nil), 200, &accountsList)
+	if len(accountsList) != 2 || accountsList[0].Email != "ines@example.org" || accountsList[1].Email != "lea@example.org" {
+		t.Fatal(accountsList)
+	}
 	check(call(customer, "GET", "payments/preview", nil), 409, nil)
 	execSQL(t, db, `INSERT INTO cart_items(business_id,cart_id,product_id,quantity)
         SELECT 'ITM-ABC123',c.id,p.id,1 FROM carts c, products p WHERE p.name='Clavier'`)
@@ -193,10 +205,17 @@ func TestOrders(t *testing.T) {
 	if len(options.Customers) != 2 || len(options.Products) != 2 {
 		t.Fatal(options)
 	}
-	create := dto.CreateOrder{Email: "ines@example.org", Items: []dto.Selection{
+	check(call(admin, "GET", "admin/orders/options?products_only=true", nil), 200, &options)
+	if len(options.Customers) != 0 || len(options.Products) != 2 {
+		t.Fatal(options)
+	}
+	create := dto.CreateOrder{Email: accountsList[0].Email, Items: []dto.Selection{
 		{Code: "PDT-ABC123", Quantity: 1}, {Code: "PDT-ABC124", Quantity: 2}}}
 	var pending dto.Order
 	check(call(customer, "POST", "admin/orders", create), 403, nil)
+	wrongTarget := create
+	wrongTarget.Email = "admin@example.org"
+	check(call(admin, "POST", "admin/orders", wrongTarget), 404, nil)
 	check(call(admin, "POST", "admin/orders", create), 201, &pending)
 	if pending.Status != "pending" || pending.Total != 272 {
 		t.Fatal(pending)

@@ -108,11 +108,24 @@ func TestAdminNavigation(t *testing.T) {
 	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"access_token":"test","user":{"email":"lea@example.org","role":"admin"}}`)
 	})
+	mux.HandleFunc("GET /api/admin/users", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("role") != "customer" {
+			t.Error("filtre client absent")
+		}
+		io.WriteString(w, `[{"email":"ines@example.org","role":"customer"}]`)
+	})
 	mux.HandleFunc("GET /api/admin/orders/options", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"customers":["ines@example.org"],"products":[{"business_id":"PDT-ABC123","name":"Carnet","unit_price_ttc_cents":1299,"stock":4}]}`)
+		if r.URL.Query().Get("products_only") != "true" {
+			t.Error("chargement des clients en double")
+		}
+		io.WriteString(w, `{"products":[{"business_id":"PDT-ABC123","name":"Carnet","unit_price_ttc_cents":1299,"stock":4}]}`)
 	})
 	var cancelled atomic.Bool
 	mux.HandleFunc("POST /api/admin/orders", func(w http.ResponseWriter, r *http.Request) {
+		var body dto.CreateOrder
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Email != "ines@example.org" {
+			t.Error("client incorrect")
+		}
 		io.WriteString(w, `{"business_id":"CMD-ABC125"}`)
 	})
 	mux.HandleFunc("GET /api/admin/orders/CMD-ABC125", func(w http.ResponseWriter, r *http.Request) {

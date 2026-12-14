@@ -11,7 +11,7 @@ type AdminRepository interface {
 	ChangeStatus(ctx context.Context, actor, code, status string, reason *string) error
 	ListAll(context.Context) ([]order.Order, error)
 	GetAny(ctx context.Context, code string) (order.Details, error)
-	Options(context.Context) (order.Options, error)
+	AvailableProducts(context.Context) ([]order.ProductChoice, error)
 	Create(ctx context.Context, actor, email string, items []order.Selection) (order.Order, error)
 }
 
@@ -33,8 +33,8 @@ func (s *AdminService) Get(ctx context.Context, code string) (order.Details, err
 	return s.orders.GetAny(ctx, code)
 }
 
-func (s *AdminService) Options(ctx context.Context) (order.Options, error) {
-	return s.orders.Options(ctx)
+func (s *AdminService) AvailableProducts(ctx context.Context) ([]order.ProductChoice, error) {
+	return s.orders.AvailableProducts(ctx)
 }
 
 func (s *AdminService) Create(ctx context.Context, actor, email string, items []order.Selection) (order.Order, error) {

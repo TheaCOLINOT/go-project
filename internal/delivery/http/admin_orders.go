@@ -9,9 +9,14 @@ import (
 	"github.com/TheaCOLINOT/go-project/internal/domain/user"
 )
 
-type adminRoutes struct{ service *orders.AdminService }
+type adminRoutes struct {
+	service *orders.AdminService
+	users   userUseCases
+}
 
-func AdminOrderRoutes(service *orders.AdminService) Module { return adminRoutes{service} }
+func AdminOrderRoutes(service *orders.AdminService, users userUseCases) Module {
+	return adminRoutes{service: service, users: users}
+}
 
 func (h adminRoutes) register(mux *http.ServeMux, auth authUseCases) {
 	mux.Handle("GET /api/admin/orders", adminOnly(auth, h.list))
@@ -54,13 +59,23 @@ func (h adminRoutes) get(w http.ResponseWriter, r *http.Request, _ user.User) {
 }
 
 func (h adminRoutes) options(w http.ResponseWriter, r *http.Request, _ user.User) {
-	opts, err := h.service.Options(r.Context())
+	products, err := h.service.AvailableProducts(r.Context())
 	if err != nil {
 		writeOrderError(w, err)
 		return
 	}
-	result := dto.Options{Customers: append([]string{}, opts.Customers...), Products: []dto.ProductChoice{}}
-	for _, p := range opts.Products {
+	result := dto.Options{Customers: []string{}, Products: make([]dto.ProductChoice, 0, len(products))}
+	if r.URL.Query().Get("products_only") != "true" {
+		customers, err := h.users.List(r.Context(), user.RoleCustomer)
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		for _, customer := range customers {
+			result.Customers = append(result.Customers, customer.Email)
+		}
+	}
+	for _, p := range products {
 		result.Products = append(result.Products, dto.ProductChoice{Code: p.Code, Name: p.Name, Price: p.PriceTTC, Stock: p.Stock})
 	}
 	writeJSON(w, http.StatusOK, result)

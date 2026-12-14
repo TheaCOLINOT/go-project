@@ -21,7 +21,7 @@ func (m *Model) adminMenu() tea.Cmd {
 		case "list":
 			return m.list()
 		case "new":
-			return request(m, "GET", "/admin/orders/options", nil, m.chooseCustomer)
+			return request(m, "GET", "/admin/users?role=customer", nil, m.chooseCustomer)
 		default:
 			return tea.Quit
 		}
@@ -32,21 +32,28 @@ func (m *Model) adminMenu() tea.Cmd {
 	))
 }
 
-func (m *Model) chooseCustomer(opts dto.Options) tea.Cmd {
-	if len(opts.Customers) == 0 || len(opts.Products) == 0 {
-		m.notice = "Il faut un client et au moins un produit en stock."
+func (m *Model) chooseCustomer(accounts []dto.User) tea.Cmd {
+	if len(accounts) == 0 {
+		m.notice = "Aucun compte client disponible."
 		return m.home()
 	}
-	customers := make([]huh.Option[string], 0, len(opts.Customers))
-	for _, email := range opts.Customers {
-		customers = append(customers, huh.NewOption(clean(email), email))
+	customers := make([]huh.Option[string], 0, len(accounts))
+	for _, account := range accounts {
+		customers = append(customers, huh.NewOption(clean(account.Email), account.Email))
 	}
 	return m.showForm("Choisir un client", func(f *huh.Form) tea.Cmd {
-		return m.chooseProducts(f.GetString("email"), opts.Products)
+		email := f.GetString("email")
+		return request(m, "GET", "/admin/orders/options?products_only=true", nil, func(opts dto.Options) tea.Cmd {
+			return m.chooseProducts(email, opts.Products)
+		})
 	}, huh.NewSelect[string]().Key("email").Options(customers...).Height(min(len(customers), m.height-2)))
 }
 
 func (m *Model) chooseProducts(email string, products []dto.ProductChoice) tea.Cmd {
+	if len(products) == 0 {
+		m.notice = "Aucun produit en stock."
+		return m.home()
+	}
 	choices := make([]huh.Option[string], 0, len(products))
 	for _, p := range products {
 		label := fmt.Sprintf("%s · %s · %s  (%d en stock)", clean(p.Name), p.Code, money(p.Price), p.Stock)

@@ -27,7 +27,7 @@ func TestAdminOrderAccess(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			auth := &routeAuthStub{account: user.User{ID: "actor", Role: tc.role}}
-			router := NewRouter(auth, nil, AdminOrderRoutes(nil))
+			router := NewRouter(auth, nil, AdminOrderRoutes(nil, nil))
 			for _, route := range routes {
 				r := httptest.NewRequest(route.method, route.path, nil)
 				if tc.token != "" {

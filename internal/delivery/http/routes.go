@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	applicationauth "github.com/TheaCOLINOT/go-project/internal/application/auth"
+	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/middleware"
 	domainuser "github.com/TheaCOLINOT/go-project/internal/domain/user"
 )
@@ -23,6 +24,7 @@ type authUseCases interface {
 
 type userUseCases interface {
 	GetByID(ctx context.Context, id string) (domainuser.User, error)
+	List(ctx context.Context, role string) ([]domainuser.User, error)
 }
 
 // NewRouter creates the HTTP routes for the application.
@@ -93,6 +95,8 @@ func NewRouter(authService authUseCases, userService userUseCases, modules ...Mo
 		w.WriteHeader(http.StatusNoContent)
 	})))
 
+	mux.Handle("GET /api/admin/users", middleware.RequireAdmin(authService, listUsers(userService)))
+
 	for _, module := range modules {
 		module.register(mux, authService)
 	}
@@ -128,21 +132,13 @@ type credentialsRequest struct {
 }
 
 type loginResponse struct {
-	User        publicUserResponse `json:"user"`
-	AccessToken string             `json:"access_token"`
-	TokenType   string             `json:"token_type"`
+	User        dto.User `json:"user"`
+	AccessToken string   `json:"access_token"`
+	TokenType   string   `json:"token_type"`
 }
 
-type publicUserResponse struct {
-	ID          string `json:"id"`
-	BusinessID  string `json:"business_id"`
-	Email       string `json:"email"`
-	Role        string `json:"role"`
-	IsConfirmed bool   `json:"is_confirmed"`
-}
-
-func toUserResponse(account domainuser.User) publicUserResponse {
-	return publicUserResponse{
+func toUserResponse(account domainuser.User) dto.User {
+	return dto.User{
 		ID:          account.ID,
 		BusinessID:  account.BusinessID,
 		Email:       account.Email,
@@ -179,7 +175,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		errors.Is(err, applicationauth.ErrInvalidToken):
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 	case errors.Is(err, applicationauth.ErrInvalidEmail),
-		errors.Is(err, applicationauth.ErrInvalidPassword):
+		errors.Is(err, applicationauth.ErrInvalidPassword),
+		errors.Is(err, domainuser.ErrInvalidRole):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, domainuser.ErrEmailAlreadyExists):
 		writeError(w, http.StatusConflict, "email already exists")
