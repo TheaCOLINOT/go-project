@@ -101,6 +101,24 @@ func TestAuthAndCurrentUserRoutes(t *testing.T) {
 	}
 }
 
+func TestLoginRejectsUnconfirmedAccount(t *testing.T) {
+	auth := &routeAuthStub{loginErr: applicationauth.ErrAccountNotConfirmed}
+	router := NewRouter(auth, routeUserStub{})
+	request := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(
+		`{"email":"ada@example.com","password":"correct-password"}`,
+	))
+	response := httptest.NewRecorder()
+
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("login status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+	if strings.Contains(response.Body.String(), "access_token") {
+		t.Fatalf("login response unexpectedly included an access token: %s", response.Body.String())
+	}
+}
+
 func TestRegisterRouteRejectsUnknownFields(t *testing.T) {
 	router := NewRouter(&routeAuthStub{}, routeUserStub{})
 	request := httptest.NewRequest(http.MethodPost, "/api/auth/register", strings.NewReader(
@@ -113,9 +131,68 @@ func TestRegisterRouteRejectsUnknownFields(t *testing.T) {
 	}
 }
 
+func TestPasswordResetRoutesArePublic(t *testing.T) {
+	account := domainuser.User{ID: "user-id", Email: "ada@example.com"}
+	auth := &routeAuthStub{account: account}
+	router := NewRouter(auth, routeUserStub{account: account})
+
+	forgot := httptest.NewRequest(http.MethodPost, "/api/auth/forgot-password", strings.NewReader(
+		`{"email":"ada@example.com"}`,
+	))
+	forgotResponse := httptest.NewRecorder()
+	router.ServeHTTP(forgotResponse, forgot)
+	if forgotResponse.Code != http.StatusNoContent {
+		t.Fatalf("forgot-password status = %d, want %d", forgotResponse.Code, http.StatusNoContent)
+	}
+
+	reset := httptest.NewRequest(http.MethodPost, "/api/auth/reset-password", strings.NewReader(
+		`{"email":"ada@example.com","code":"123456","new_password":"new-password"}`,
+	))
+	resetResponse := httptest.NewRecorder()
+	router.ServeHTTP(resetResponse, reset)
+	if resetResponse.Code != http.StatusOK {
+		t.Fatalf("reset-password status = %d, want %d", resetResponse.Code, http.StatusOK)
+	}
+	if auth.resetEmail != "ada@example.com" || auth.resetCode != "123456" || auth.resetPassword != "new-password" {
+		t.Fatalf("reset-password arguments = (%q, %q, %q)", auth.resetEmail, auth.resetCode, auth.resetPassword)
+	}
+}
+
+func TestForgotPasswordHidesUnknownAccountsButReportsOperationalErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{name: "unknown account", err: applicationauth.ErrInvalidCredentials, wantStatus: http.StatusNoContent},
+		{name: "invalid email", err: applicationauth.ErrInvalidEmail, wantStatus: http.StatusBadRequest},
+		{name: "email delivery failure", err: errors.New("SMTP unavailable"), wantStatus: http.StatusInternalServerError},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			auth := &routeAuthStub{forgotPasswordErr: test.err}
+			router := NewRouter(auth, routeUserStub{})
+			request := httptest.NewRequest(http.MethodPost, "/api/auth/forgot-password", strings.NewReader(
+				`{"email":"ada@example.com"}`,
+			))
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", response.Code, test.wantStatus, response.Body.String())
+			}
+		})
+	}
+}
+
 type routeAuthStub struct {
-	account        domainuser.User
-	loggedOutToken string
+	account           domainuser.User
+	loggedOutToken    string
+	loginErr          error
+	forgotPasswordErr error
+	resetEmail        string
+	resetCode         string
+	resetPassword     string
 }
 
 func (s *routeAuthStub) Register(_ context.Context, _, _ string) (domainuser.User, error) {
@@ -123,6 +200,9 @@ func (s *routeAuthStub) Register(_ context.Context, _, _ string) (domainuser.Use
 }
 
 func (s *routeAuthStub) Login(_ context.Context, _, _ string) (domainuser.User, string, error) {
+	if s.loginErr != nil {
+		return domainuser.User{}, "", s.loginErr
+	}
 	return s.account, "valid-token", nil
 }
 
@@ -142,10 +222,13 @@ func (s *routeAuthStub) Logout(_ context.Context, token string) error {
 }
 
 func (s *routeAuthStub) ForgotPassword(_ context.Context, _ string) (string, error) {
-	return "123456", nil
+	return "123456", s.forgotPasswordErr
 }
 
-func (s *routeAuthStub) ResetPassword(_ context.Context, _, _ string, _ string) (domainuser.User, error) {
+func (s *routeAuthStub) ResetPassword(_ context.Context, email, code, password string) (domainuser.User, error) {
+	s.resetEmail = email
+	s.resetCode = code
+	s.resetPassword = password
 	return s.account, nil
 }
 

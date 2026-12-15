@@ -135,7 +135,7 @@ func NewRouter(authService authUseCases, userService userUseCases) http.Handler 
 			writeError(w, http.StatusNotImplemented, "password reset is not available")
 			return
 		}
-		if errors.Is(resetErr, applicationauth.ErrInvalidEmail) {
+		if resetErr != nil && !errors.Is(resetErr, applicationauth.ErrInvalidCredentials) {
 			writeServiceError(w, resetErr)
 			return
 		}

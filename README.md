@@ -39,8 +39,10 @@ passe de développement hors environnement local.
 ### Authentification et utilisateurs
 
 - `POST /api/auth/register` — crée un compte client (`email`, `password`).
-- `POST /api/auth/login` — vérifie les identifiants et renvoie un jeton Bearer
-  valable 24 heures.
+- `POST /api/auth/login` — vérifie les identifiants et la confirmation du
+  compte, puis renvoie un jeton Bearer valable 24 heures. Un compte non
+  confirmé reçoit une réponse `403` (`account is not confirmed`) et aucun
+  jeton ; confirmez-le avec `/api/auth/confirm` avant de vous connecter.
 - `POST /api/auth/confirm` — confirme un compte avec son adresse e-mail et le
   code à 6 chiffres envoyé lors de l'inscription.
 - Les codes de confirmation et de réinitialisation expirent au bout de
@@ -48,7 +50,8 @@ passe de développement hors environnement local.
 - `POST /api/auth/resend-confirmation` — génère un nouveau code de confirmation
   pour un compte non confirmé.
 - `POST /api/auth/forgot-password` — demande un code à 6 chiffres valable
-  15 minutes pour réinitialiser le mot de passe.
+  15 minutes pour réinitialiser le mot de passe. Renvoie toujours `204 No
+  Content` pour une adresse valide, qu'un compte existe ou non.
 - `POST /api/auth/reset-password` — remplace le mot de passe avec l'e-mail, le
   code de réinitialisation et le nouveau mot de passe.
 - `GET /api/users/me` — renvoie le profil authentifié.
