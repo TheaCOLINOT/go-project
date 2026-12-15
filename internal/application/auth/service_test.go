@@ -72,10 +72,101 @@ func TestRegisterAndLoginRejectInvalidInput(t *testing.T) {
 	}
 }
 
+func TestForgotAndResetPassword(t *testing.T) {
+	users := &memoryUsers{byEmail: make(map[string]domainuser.User)}
+	tokens := &memoryTokens{byHash: make(map[string]domainuser.AuthToken)}
+	service := New(users, tokens, testHasher{})
+	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return now }
+	service.newConfirmationCode = func() (string, string, error) {
+		return "654321", hashToken("654321"), nil
+	}
+
+	account, err := service.Register(context.Background(), "ada@example.com", "old-password")
+	if err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	account.IsConfirmed = true
+	users.byEmail[account.Email] = account
+
+	code, err := service.ForgotPassword(context.Background(), "ada@example.com")
+	if err != nil || code != "654321" {
+		t.Fatalf("ForgotPassword() = (%q, %v), want (654321, nil)", code, err)
+	}
+	resetAccount, err := service.ResetPassword(context.Background(), "ada@example.com", code, "new-password")
+	if err != nil {
+		t.Fatalf("ResetPassword() error = %v", err)
+	}
+	if resetAccount.PasswordHash != "test:new-password" {
+		t.Fatalf("ResetPassword() password hash = %q", resetAccount.PasswordHash)
+	}
+	if _, err := service.ResetPassword(context.Background(), "ada@example.com", code, "another-password"); !errors.Is(err, ErrInvalidResetCode) {
+		t.Fatalf("ResetPassword() reused code error = %v, want ErrInvalidResetCode", err)
+	}
+}
+
+func TestRegisterAndResendSendConfirmationCode(t *testing.T) {
+	users := &memoryUsers{byEmail: make(map[string]domainuser.User)}
+	tokens := &memoryTokens{byHash: make(map[string]domainuser.AuthToken)}
+	sender := &memoryConfirmationSender{}
+	service := New(users, tokens, testHasher{}, sender)
+	service.newConfirmationCode = func() (string, string, error) {
+		return "654321", hashToken("654321"), nil
+	}
+
+	account, err := service.Register(context.Background(), "ada@example.com", "correct-password")
+	if err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	if sender.email != account.Email || sender.code != "654321" {
+		t.Fatalf("Register() sender = (%q, %q), want (%q, %q)", sender.email, sender.code, account.Email, "654321")
+	}
+
+	sender.email, sender.code = "", ""
+	code, err := service.ResendConfirmation(context.Background(), account.Email)
+	if err != nil {
+		t.Fatalf("ResendConfirmation() error = %v", err)
+	}
+	if code != "654321" || sender.email != account.Email || sender.code != "654321" {
+		t.Fatalf("ResendConfirmation() = (%q, %q, %q)", code, sender.email, sender.code)
+	}
+}
+
+func TestConfirmationCodeIsSixDigitsAndUniformFormat(t *testing.T) {
+	for range 100 {
+		code, hash, err := newConfirmationCode()
+		if err != nil {
+			t.Fatalf("newConfirmationCode() error = %v", err)
+		}
+		if len(code) != 6 {
+			t.Fatalf("newConfirmationCode() code length = %d, want 6", len(code))
+		}
+		for _, digit := range code {
+			if digit < '0' || digit > '9' {
+				t.Fatalf("newConfirmationCode() code = %q, want digits only", code)
+			}
+		}
+		if hash != hashToken(code) {
+			t.Fatalf("newConfirmationCode() hash = %q, want hash of %q", hash, code)
+		}
+	}
+}
+
 type testHasher struct{}
 
 func (testHasher) Hash(password string) (string, error) { return "test:" + password, nil }
 func (testHasher) Verify(encoded, password string) bool { return encoded == "test:"+password }
+
+type memoryConfirmationSender struct {
+	email string
+	code  string
+}
+
+func (s *memoryConfirmationSender) Send(_ context.Context, email, code string) error {
+	s.email = email
+	s.code = code
+	return nil
+}
 
 type memoryUsers struct {
 	byEmail map[string]domainuser.User
@@ -120,6 +211,17 @@ func (r *memoryUsers) Confirm(_ context.Context, id string) (domainuser.User, er
 	return domainuser.User{}, domainuser.ErrNotFound
 }
 
+func (r *memoryUsers) UpdatePassword(_ context.Context, id, passwordHash string) (domainuser.User, error) {
+	for email, account := range r.byEmail {
+		if account.ID == id {
+			account.PasswordHash = passwordHash
+			r.byEmail[email] = account
+			return account, nil
+		}
+	}
+	return domainuser.User{}, domainuser.ErrNotFound
+}
+
 type memoryTokens struct {
 	byHash map[string]domainuser.AuthToken
 }
@@ -129,9 +231,9 @@ func (r *memoryTokens) Create(_ context.Context, token domainuser.AuthToken) err
 	return nil
 }
 
-func (r *memoryTokens) Find(_ context.Context, tokenHash, _ string) (domainuser.AuthToken, error) {
+func (r *memoryTokens) Find(_ context.Context, tokenHash, purpose string) (domainuser.AuthToken, error) {
 	token, exists := r.byHash[tokenHash]
-	if !exists {
+	if !exists || token.Purpose != purpose {
 		return domainuser.AuthToken{}, domainuser.ErrNotFound
 	}
 	return token, nil

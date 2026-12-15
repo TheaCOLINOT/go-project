@@ -16,9 +16,36 @@ type Database struct {
 	SSLMode  string
 }
 
+// Email contains the settings required to send confirmation emails.
+type Email struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	From     string
+}
+
 // HTTPAddress returns the address used by the HTTP server.
 func HTTPAddress() string {
 	return envOrDefault("HTTP_ADDR", ":8080")
+}
+
+// LoadEmail reads SMTP settings from the environment.
+func LoadEmail() (Email, error) {
+	port, err := strconv.Atoi(envOrDefault("SMTP_PORT", "1025"))
+	if err != nil || port < 1 || port > 65535 {
+		return Email{}, fmt.Errorf("SMTP_PORT must be a valid TCP port")
+	}
+	host := envOrDefault("SMTP_HOST", "localhost")
+	from := envOrDefault("SMTP_FROM", "noreply@localhost")
+
+	return Email{
+		Host:     host,
+		Port:     port,
+		Username: os.Getenv("SMTP_USERNAME"),
+		Password: os.Getenv("SMTP_PASSWORD"),
+		From:     from,
+	}, nil
 }
 
 // LoadDatabase reads PostgreSQL settings from the environment.

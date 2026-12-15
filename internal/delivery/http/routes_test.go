@@ -141,6 +141,14 @@ func (s *routeAuthStub) Logout(_ context.Context, token string) error {
 	return nil
 }
 
+func (s *routeAuthStub) ForgotPassword(_ context.Context, _ string) (string, error) {
+	return "123456", nil
+}
+
+func (s *routeAuthStub) ResetPassword(_ context.Context, _, _ string, _ string) (domainuser.User, error) {
+	return s.account, nil
+}
+
 type routeUserStub struct {
 	account domainuser.User
 }

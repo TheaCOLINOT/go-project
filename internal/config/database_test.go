@@ -70,3 +70,28 @@ func TestLoadDatabaseRejectsInvalidPort(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadEmail(t *testing.T) {
+	t.Setenv("SMTP_HOST", "mail.example")
+	t.Setenv("SMTP_PORT", "2525")
+	t.Setenv("SMTP_USERNAME", "mailer")
+	t.Setenv("SMTP_PASSWORD", "secret")
+	t.Setenv("SMTP_FROM", "shop@example.com")
+
+	email, err := LoadEmail()
+	if err != nil {
+		t.Fatalf("LoadEmail() error = %v", err)
+	}
+	if email.Host != "mail.example" || email.Port != 2525 ||
+		email.Username != "mailer" || email.Password != "secret" ||
+		email.From != "shop@example.com" {
+		t.Fatalf("LoadEmail() = %#v", email)
+	}
+}
+
+func TestLoadEmailRejectsInvalidPort(t *testing.T) {
+	t.Setenv("SMTP_PORT", "invalid")
+	if _, err := LoadEmail(); err == nil {
+		t.Fatal("LoadEmail() error = nil, want invalid port error")
+	}
+}

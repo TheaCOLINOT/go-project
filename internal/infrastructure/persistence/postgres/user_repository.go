@@ -78,6 +78,19 @@ func (r *UserRepository) Confirm(ctx context.Context, id string) (domainuser.Use
 	return account, nil
 }
 
+// UpdatePassword replaces the password hash for the specified account.
+func (r *UserRepository) UpdatePassword(ctx context.Context, id, passwordHash string) (domainuser.User, error) {
+	account, err := scanUser(r.db.QueryRowContext(ctx, `
+		UPDATE users
+		SET password_hash = $2
+		WHERE id = $1
+		RETURNING id, business_id, email, password_hash, role, is_confirmed, created_at`, id, passwordHash))
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("update user password: %w", err)
+	}
+	return account, nil
+}
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }

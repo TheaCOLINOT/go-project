@@ -22,6 +22,11 @@ migrations après cette initialisation, elles ne sont pas rejouées
 automatiquement : utilisez un outil de migration ou une base/volume neuf.
 Les identifiants de développement sont configurables dans `.env`.
 
+Les codes de confirmation sont envoyés par SMTP. Configurez au minimum
+`SMTP_HOST`, `SMTP_PORT` et `SMTP_FROM` dans `.env`; `SMTP_USERNAME` et
+`SMTP_PASSWORD` sont optionnels. Sans serveur SMTP local, utilisez un serveur
+de développement compatible (par exemple Mailpit ou MailHog) sur le port 1025.
+
 Le serveur lit également les variables `POSTGRES_HOST`, `POSTGRES_PORT`,
 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_SSLMODE`.
 Il démarre le serveur HTTP sur `HTTP_ADDR` (par défaut `:8080`) et expose
@@ -40,6 +45,10 @@ passe de développement hors environnement local.
   code à 6 chiffres envoyé lors de l'inscription.
 - `POST /api/auth/resend-confirmation` — génère un nouveau code de confirmation
   pour un compte non confirmé.
+- `POST /api/auth/forgot-password` — demande un code à 6 chiffres valable
+  15 minutes pour réinitialiser le mot de passe.
+- `POST /api/auth/reset-password` — remplace le mot de passe avec l'e-mail, le
+  code de réinitialisation et le nouveau mot de passe.
 - `GET /api/users/me` — renvoie le profil authentifié.
 - `POST /api/auth/logout` — révoque le jeton Bearer utilisé.
 

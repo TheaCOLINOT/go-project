@@ -15,6 +15,7 @@ import (
 	applicationuser "github.com/TheaCOLINOT/go-project/internal/application/user"
 	"github.com/TheaCOLINOT/go-project/internal/config"
 	deliveryhttp "github.com/TheaCOLINOT/go-project/internal/delivery/http"
+	infrastructureemail "github.com/TheaCOLINOT/go-project/internal/infrastructure/email"
 	"github.com/TheaCOLINOT/go-project/internal/infrastructure/persistence/postgres"
 	"github.com/TheaCOLINOT/go-project/internal/infrastructure/security"
 )
@@ -41,7 +42,18 @@ func run() error {
 
 	users := postgres.NewUserRepository(db)
 	tokens := postgres.NewAuthTokenRepository(db)
-	authService := applicationauth.New(users, tokens, passwordHasher{})
+	emailSettings, err := config.LoadEmail()
+	if err != nil {
+		return err
+	}
+	confirmationSender := infrastructureemail.NewSMTPSender(
+		emailSettings.Host,
+		emailSettings.Port,
+		emailSettings.Username,
+		emailSettings.Password,
+		emailSettings.From,
+	)
+	authService := applicationauth.New(users, tokens, passwordHasher{}, confirmationSender)
 	userService := applicationuser.New(users)
 
 	server := &http.Server{
