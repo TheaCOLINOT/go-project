@@ -58,7 +58,7 @@ func (r *AuthTokenRepository) Find(ctx context.Context, tokenHash, purpose strin
 func (r *AuthTokenRepository) Revoke(ctx context.Context, tokenHash string, usedAt time.Time) error {
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE auth_tokens SET used_at = $2
-		WHERE token_hash = $1 AND purpose = 'access' AND used_at IS NULL AND expires_at > $2`,
+		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2`,
 		tokenHash, usedAt,
 	)
 	if err != nil {

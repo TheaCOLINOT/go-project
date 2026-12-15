@@ -65,6 +65,19 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (domainu
 	return account, nil
 }
 
+// Confirm marks the specified account as confirmed.
+func (r *UserRepository) Confirm(ctx context.Context, id string) (domainuser.User, error) {
+	account, err := scanUser(r.db.QueryRowContext(ctx, `
+		UPDATE users
+		SET is_confirmed = true
+		WHERE id = $1
+		RETURNING id, business_id, email, password_hash, role, is_confirmed, created_at`, id))
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("confirm user: %w", err)
+	}
+	return account, nil
+}
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }

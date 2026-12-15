@@ -16,15 +16,20 @@ import (
 )
 
 const (
-	accessTokenPurpose  = "access"
-	accessTokenLifetime = 24 * time.Hour
+	accessTokenPurpose   = "access"
+	accessTokenLifetime  = 24 * time.Hour
+	confirmationPurpose  = "confirmation"
+	confirmationLifetime = 15 * time.Minute
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid email or password")
-	ErrInvalidToken       = errors.New("invalid or expired access token")
-	ErrInvalidEmail       = errors.New("invalid email address")
-	ErrInvalidPassword    = errors.New("password must be between 8 and 256 bytes")
+	ErrInvalidCredentials      = errors.New("invalid email or password")
+	ErrInvalidToken            = errors.New("invalid or expired access token")
+	ErrInvalidEmail            = errors.New("invalid email address")
+	ErrInvalidPassword         = errors.New("password must be between 8 and 256 bytes")
+	ErrInvalidConfirmationCode = errors.New("invalid or expired confirmation code")
+	ErrAccountNotConfirmed     = errors.New("account is not confirmed")
+	ErrAccountAlreadyConfirmed = errors.New("account is already confirmed")
 )
 
 // TokenRepository stores hashed access tokens.
@@ -42,15 +47,22 @@ type PasswordHasher interface {
 
 // Service implements account registration and access-token authentication.
 type Service struct {
-	users     domainuser.Repository
-	tokens    TokenRepository
-	passwords PasswordHasher
-	now       func() time.Time
+	users               domainuser.Repository
+	tokens              TokenRepository
+	passwords           PasswordHasher
+	now                 func() time.Time
+	newConfirmationCode func() (string, string, error)
 }
 
 // New creates an authentication service.
 func New(users domainuser.Repository, tokens TokenRepository, passwords PasswordHasher) *Service {
-	return &Service{users: users, tokens: tokens, passwords: passwords, now: time.Now}
+	return &Service{
+		users:               users,
+		tokens:              tokens,
+		passwords:           passwords,
+		now:                 time.Now,
+		newConfirmationCode: newConfirmationCode,
+	}
 }
 
 // Register creates a customer account. Authentication is obtained separately through Login.
@@ -75,9 +87,23 @@ func (s *Service) Register(ctx context.Context, email, password string) (domainu
 		Email:        email,
 		PasswordHash: passwordHash,
 		Role:         "customer",
+		IsConfirmed:  false,
 	})
 	if err != nil {
 		return domainuser.User{}, fmt.Errorf("register user: %w", err)
+	}
+	code, codeHash, err := s.newConfirmationCode()
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("generate confirmation code: %w", err)
+	}
+	_ = code
+	if err := s.tokens.Create(ctx, domainuser.AuthToken{
+		UserID:    created.ID,
+		TokenHash: codeHash,
+		Purpose:   confirmationPurpose,
+		ExpiresAt: s.now().Add(confirmationLifetime),
+	}); err != nil {
+		return domainuser.User{}, fmt.Errorf("store confirmation code: %w", err)
 	}
 	return created, nil
 }
@@ -98,6 +124,9 @@ func (s *Service) Login(ctx context.Context, email, password string) (domainuser
 	if !s.passwords.Verify(account.PasswordHash, password) {
 		return domainuser.User{}, "", ErrInvalidCredentials
 	}
+	if !account.IsConfirmed {
+		return domainuser.User{}, "", ErrAccountNotConfirmed
+	}
 
 	rawToken, tokenHash, err := newAccessToken()
 	if err != nil {
@@ -113,6 +142,92 @@ func (s *Service) Login(ctx context.Context, email, password string) (domainuser
 		return domainuser.User{}, "", fmt.Errorf("store access token: %w", err)
 	}
 	return account, rawToken, nil
+}
+
+// Confirm validates a six-digit confirmation code and confirms the account.
+func (s *Service) Confirm(ctx context.Context, email, code string) (domainuser.User, error) {
+	if len(code) != 6 {
+		return domainuser.User{}, ErrInvalidConfirmationCode
+	}
+	for _, digit := range code {
+		if digit < '0' || digit > '9' {
+			return domainuser.User{}, ErrInvalidConfirmationCode
+		}
+	}
+
+	token, err := s.tokens.Find(ctx, hashToken(code), confirmationPurpose)
+	if errors.Is(err, domainuser.ErrNotFound) {
+		return domainuser.User{}, ErrInvalidConfirmationCode
+	}
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("find confirmation code: %w", err)
+	}
+	if token.UsedAt != nil || !s.now().Before(token.ExpiresAt) {
+		return domainuser.User{}, ErrInvalidConfirmationCode
+	}
+
+	account, err := s.users.FindByID(ctx, token.UserID)
+	if errors.Is(err, domainuser.ErrNotFound) {
+		return domainuser.User{}, ErrInvalidConfirmationCode
+	}
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("find account for confirmation: %w", err)
+	}
+	if email != "" {
+		normalizedEmail, emailErr := normalizeEmail(email)
+		if emailErr != nil || normalizedEmail != account.Email {
+			return domainuser.User{}, ErrInvalidConfirmationCode
+		}
+	}
+	if account.IsConfirmed {
+		return account, ErrAccountAlreadyConfirmed
+	}
+
+	confirmer, ok := s.users.(interface {
+		Confirm(ctx context.Context, id string) (domainuser.User, error)
+	})
+	if !ok {
+		return domainuser.User{}, fmt.Errorf("user repository does not support confirmation")
+	}
+	account, err = confirmer.Confirm(ctx, account.ID)
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("confirm account: %w", err)
+	}
+	if err := s.tokens.Revoke(ctx, token.TokenHash, s.now()); err != nil && !errors.Is(err, domainuser.ErrNotFound) {
+		return domainuser.User{}, fmt.Errorf("consume confirmation code: %w", err)
+	}
+	return account, nil
+}
+
+// ResendConfirmation creates a new code for an unconfirmed account.
+func (s *Service) ResendConfirmation(ctx context.Context, email string) (string, error) {
+	normalizedEmail, err := normalizeEmail(email)
+	if err != nil {
+		return "", err
+	}
+	account, err := s.users.FindByEmail(ctx, normalizedEmail)
+	if errors.Is(err, domainuser.ErrNotFound) {
+		return "", ErrInvalidCredentials
+	}
+	if err != nil {
+		return "", fmt.Errorf("find account for confirmation: %w", err)
+	}
+	if account.IsConfirmed {
+		return "", ErrAccountAlreadyConfirmed
+	}
+	code, codeHash, err := s.newConfirmationCode()
+	if err != nil {
+		return "", fmt.Errorf("generate confirmation code: %w", err)
+	}
+	if err := s.tokens.Create(ctx, domainuser.AuthToken{
+		UserID:    account.ID,
+		TokenHash: codeHash,
+		Purpose:   confirmationPurpose,
+		ExpiresAt: s.now().Add(confirmationLifetime),
+	}); err != nil {
+		return "", fmt.Errorf("store confirmation code: %w", err)
+	}
+	return code, nil
 }
 
 // Authenticate resolves an unexpired, unrevoked access token to its user.
@@ -195,4 +310,15 @@ func validAccessToken(token string) bool {
 func hashToken(token string) string {
 	hash := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(hash[:])
+}
+
+func newConfirmationCode() (string, string, error) {
+	random := make([]byte, 4)
+	if _, err := rand.Read(random); err != nil {
+		return "", "", err
+	}
+	codeNumber := int(random[0])<<24 | int(random[1])<<16 | int(random[2])<<8 | int(random[3])
+	codeNumber &= 0x7fffffff
+	code := fmt.Sprintf("%06d", codeNumber%1000000)
+	return code, hashToken(code), nil
 }

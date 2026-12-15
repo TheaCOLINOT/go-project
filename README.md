@@ -36,6 +36,10 @@ passe de développement hors environnement local.
 - `POST /api/auth/register` — crée un compte client (`email`, `password`).
 - `POST /api/auth/login` — vérifie les identifiants et renvoie un jeton Bearer
   valable 24 heures.
+- `POST /api/auth/confirm` — confirme un compte avec son adresse e-mail et le
+  code à 6 chiffres envoyé lors de l'inscription.
+- `POST /api/auth/resend-confirmation` — génère un nouveau code de confirmation
+  pour un compte non confirmé.
 - `GET /api/users/me` — renvoie le profil authentifié.
 - `POST /api/auth/logout` — révoque le jeton Bearer utilisé.
 

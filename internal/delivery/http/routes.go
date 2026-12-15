@@ -25,6 +25,11 @@ type userUseCases interface {
 	GetByID(ctx context.Context, id string) (domainuser.User, error)
 }
 
+type confirmationUseCases interface {
+	Confirm(ctx context.Context, email, code string) (domainuser.User, error)
+	ResendConfirmation(ctx context.Context, email string) (string, error)
+}
+
 // NewRouter creates the HTTP routes for the application.
 func NewRouter(authService authUseCases, userService userUseCases) http.Handler {
 	mux := http.NewServeMux()
@@ -66,6 +71,43 @@ func NewRouter(authService authUseCases, userService userUseCases) http.Handler 
 		})
 	})
 
+	mux.HandleFunc("POST /api/auth/confirm", func(w http.ResponseWriter, r *http.Request) {
+		var request confirmationRequest
+		if err := decodeJSON(w, r, &request); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		confirmationService, ok := authService.(confirmationUseCases)
+		if !ok {
+			writeError(w, http.StatusNotImplemented, "confirmation is not available")
+			return
+		}
+		account, err := confirmationService.Confirm(r.Context(), request.Email, request.Code)
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toUserResponse(account))
+	})
+
+	mux.HandleFunc("POST /api/auth/resend-confirmation", func(w http.ResponseWriter, r *http.Request) {
+		var request resendConfirmationRequest
+		if err := decodeJSON(w, r, &request); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+		confirmationService, ok := authService.(confirmationUseCases)
+		if !ok {
+			writeError(w, http.StatusNotImplemented, "confirmation is not available")
+			return
+		}
+		if _, err := confirmationService.ResendConfirmation(r.Context(), request.Email); err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	mux.Handle("GET /api/users/me", middleware.RequireAuth(authService, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		account, ok := middleware.UserFromContext(r.Context())
 		if !ok {
@@ -99,6 +141,15 @@ func NewRouter(authService authUseCases, userService userUseCases) http.Handler 
 type credentialsRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+type confirmationRequest struct {
+	Email string `json:"email"`
+	Code  string `json:"code"`
+}
+
+type resendConfirmationRequest struct {
+	Email string `json:"email"`
 }
 
 type loginResponse struct {
@@ -152,6 +203,12 @@ func writeServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, applicationauth.ErrInvalidCredentials),
 		errors.Is(err, applicationauth.ErrInvalidToken):
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
+	case errors.Is(err, applicationauth.ErrAccountNotConfirmed):
+		writeError(w, http.StatusForbidden, "account is not confirmed")
+	case errors.Is(err, applicationauth.ErrInvalidConfirmationCode):
+		writeError(w, http.StatusBadRequest, "invalid or expired confirmation code")
+	case errors.Is(err, applicationauth.ErrAccountAlreadyConfirmed):
+		writeError(w, http.StatusConflict, "account is already confirmed")
 	case errors.Is(err, applicationauth.ErrInvalidEmail),
 		errors.Is(err, applicationauth.ErrInvalidPassword):
 		writeError(w, http.StatusBadRequest, err.Error())

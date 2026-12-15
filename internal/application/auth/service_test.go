@@ -16,6 +16,9 @@ func TestRegisterLoginAuthenticateAndLogout(t *testing.T) {
 	service := New(users, tokens, testHasher{})
 	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return now }
+	service.newConfirmationCode = func() (string, string, error) {
+		return "123456", hashToken("123456"), nil
+	}
 
 	account, err := service.Register(context.Background(), "  Ada@Example.com ", "correct-password")
 	if err != nil {
@@ -23,6 +26,12 @@ func TestRegisterLoginAuthenticateAndLogout(t *testing.T) {
 	}
 	if account.Email != "ada@example.com" || account.Role != "customer" || account.PasswordHash == "correct-password" {
 		t.Fatalf("Register() account = %#v", account)
+	}
+	if _, _, err := service.Login(context.Background(), "ADA@example.com", "correct-password"); !errors.Is(err, ErrAccountNotConfirmed) {
+		t.Fatalf("Login() before confirmation error = %v, want ErrAccountNotConfirmed", err)
+	}
+	if _, err := service.Confirm(context.Background(), "ada@example.com", "123456"); err != nil {
+		t.Fatalf("Confirm() error = %v", err)
 	}
 
 	authenticated, rawToken, err := service.Login(context.Background(), "ADA@example.com", "correct-password")
@@ -98,6 +107,17 @@ func (r *memoryUsers) FindByEmail(_ context.Context, email string) (domainuser.U
 		return domainuser.User{}, domainuser.ErrNotFound
 	}
 	return account, nil
+}
+
+func (r *memoryUsers) Confirm(_ context.Context, id string) (domainuser.User, error) {
+	for email, account := range r.byEmail {
+		if account.ID == id {
+			account.IsConfirmed = true
+			r.byEmail[email] = account
+			return account, nil
+		}
+	}
+	return domainuser.User{}, domainuser.ErrNotFound
 }
 
 type memoryTokens struct {
