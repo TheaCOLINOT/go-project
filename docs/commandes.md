@@ -54,6 +54,9 @@ Laissez la phrase secrète de la **clé d'hôte temporaire** vide et comparez so
 
 ## Utilisation avec le serveur de développement
 
+Pour créer le premier compte administrateur, utilisez `docker compose run --rm init-admin`
+depuis la racine du projet. Les identifiants restent à votre choix et sont distincts des comptes de démonstration.
+
 Avec Go 1.27 et la base habituelle du projet, démarrez `go run ./cmd/server` puis lancez `go run ./cmd/client` ou `go run ./cmd/admin`. Les interfaces utilisent `API_URL`, par défaut `http://localhost:8080`. Les données de la démo restent séparées.
 
 Pour `go run ./cmd/ssh-admin`, renseignez `SSH_HOST_KEY` avec le chemin de la clé privée du serveur et `SSH_ADMIN_PUBLIC_KEY` avec le chemin du fichier contenant une clé publique autorisée. Le serveur écoute par défaut sur `127.0.0.1:2222`. La variable `SSH_ADMIN_ADDR` permet de changer cette adresse.

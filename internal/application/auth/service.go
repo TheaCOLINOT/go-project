@@ -55,6 +55,18 @@ func New(users domainuser.Repository, tokens TokenRepository, passwords Password
 
 // Register creates a customer account. Authentication is obtained separately through Login.
 func (s *Service) Register(ctx context.Context, email, password string) (domainuser.User, error) {
+	account, err := newAccount(email, password, s.passwords.Hash)
+	if err != nil {
+		return domainuser.User{}, err
+	}
+	created, err := s.users.Create(ctx, account)
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("register user: %w", err)
+	}
+	return created, nil
+}
+
+func newAccount(email, password string, hash func(string) (string, error)) (domainuser.User, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return domainuser.User{}, err
@@ -62,7 +74,7 @@ func (s *Service) Register(ctx context.Context, email, password string) (domainu
 	if len(password) < 8 || len(password) > 256 {
 		return domainuser.User{}, ErrInvalidPassword
 	}
-	passwordHash, err := s.passwords.Hash(password)
+	passwordHash, err := hash(password)
 	if err != nil {
 		return domainuser.User{}, fmt.Errorf("hash password: %w", err)
 	}
@@ -70,16 +82,12 @@ func (s *Service) Register(ctx context.Context, email, password string) (domainu
 	if err != nil {
 		return domainuser.User{}, fmt.Errorf("generate business ID: %w", err)
 	}
-	created, err := s.users.Create(ctx, domainuser.User{
+	return domainuser.User{
 		BusinessID:   businessID,
 		Email:        email,
 		PasswordHash: passwordHash,
 		Role:         domainuser.RoleCustomer,
-	})
-	if err != nil {
-		return domainuser.User{}, fmt.Errorf("register user: %w", err)
-	}
-	return created, nil
+	}, nil
 }
 
 // Login verifies credentials and returns a one-day opaque access token.

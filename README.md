@@ -34,12 +34,29 @@ démarré la base, lancez `go run ./cmd/server` puis ouvrez
 correspondent à la configuration locale Docker Compose ; remplacez le mot de
 passe de développement hors environnement local.
 
+### Premier administrateur
+
+Depuis la racine du projet, lancez la commande suivante pour la base de développement.
+
+```sh
+docker compose run --rm init-admin
+```
+
+Saisissez une adresse libre et confirmez le mot de passe masqué. Avec Go installé,
+`go run ./cmd/init-admin` utilise les mêmes variables PostgreSQL que le serveur.
+La commande crée un compte confirmé une seule fois. Elle refuse une adresse déjà
+utilisée et ne modifie aucun compte si un administrateur existe déjà.
+La démo Docker possède ses propres comptes et reste indépendante.
+
 ### Authentification et utilisateurs
 
 - `POST /api/auth/register` — crée un compte client (`email`, `password`).
 - `POST /api/auth/login` — vérifie les identifiants et renvoie un jeton Bearer
   valable 24 heures.
 - `GET /api/users/me` — renvoie le profil authentifié.
+- `GET /api/admin/users` — liste les comptes pour les administrateurs. Le filtre
+  `?role=customer` limite le résultat aux clients disponibles pour les commandes.
+- `GET /api/admin/users?role=admin` — liste les administrateurs.
 - `POST /api/auth/logout` — révoque le jeton Bearer utilisé.
 
 Exemple :

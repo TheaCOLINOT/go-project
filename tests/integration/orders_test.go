@@ -99,9 +99,14 @@ func TestOrders(t *testing.T) {
 	}
 	customer := login("lea@example.org")
 	other := login("ines@example.org")
-	admin := login("admin@example.org")
-	execSQL(t, db, `UPDATE users SET role='admin' WHERE email='admin@example.org';
-        INSERT INTO categories(name) VALUES ('Bureau');
+	if err := auth.InitAdmin(ctx, customers, testHasher{}.Hash, "admin@example.org", "admin-test"); err != nil {
+		t.Fatal(err)
+	}
+	_, admin, err := accounts.Login(ctx, "admin@example.org", "admin-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	execSQL(t, db, `INSERT INTO categories(name) VALUES ('Bureau');
         INSERT INTO products(business_id,category_id,name,price_ht_cents,vat_rate_basis_points,stock)
             SELECT 'PDT-ABC123',id,'Clavier',1000,2000,9 FROM categories;
         INSERT INTO products(business_id,category_id,name,price_ht_cents,vat_rate_basis_points,stock)

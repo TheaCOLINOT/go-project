@@ -1,7 +1,7 @@
 services:
   db:
     image: postgres:17-alpine
-    environment:
+    environment: &database
       POSTGRES_DB: ${POSTGRES_DB:-ecommerce}
       POSTGRES_USER: ${POSTGRES_USER:-ecommerce}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_password_change_me}
@@ -16,5 +16,23 @@ services:
       timeout: 5s
       retries: 5
 
+  init-admin:
+    profiles: ["setup"]
+    image: golang:1.27
+    working_dir: /src
+    volumes:
+      - .:/src:ro
+      - go_modules:/go/pkg/mod
+      - go_build:/root/.cache/go-build
+    environment:
+      <<: *database
+      POSTGRES_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["go", "run", "-mod=readonly", "./cmd/init-admin"]
+
 volumes:
   postgres_data:
+  go_modules:
+  go_build:
