@@ -59,6 +59,10 @@ type PasswordResetSender interface {
 	SendPasswordReset(ctx context.Context, email, code string) error
 }
 
+type ActiveTokenRevoker interface {
+	RevokeActive(ctx context.Context, userID, purpose string, usedAt time.Time) error
+}
+
 // Service implements account registration and access-token authentication.
 type Service struct {
 	users               domainuser.Repository
@@ -186,6 +190,9 @@ func (s *Service) Confirm(ctx context.Context, email, code string) (domainuser.U
 		return domainuser.User{}, fmt.Errorf("find confirmation code: %w", err)
 	}
 	if token.UsedAt != nil || !s.now().Before(token.ExpiresAt) {
+		if token.UsedAt == nil {
+			_ = s.tokens.Revoke(ctx, token.TokenHash, s.now())
+		}
 		return domainuser.User{}, ErrInvalidConfirmationCode
 	}
 
@@ -238,6 +245,11 @@ func (s *Service) ResendConfirmation(ctx context.Context, email string) (string,
 	if account.IsConfirmed {
 		return "", ErrAccountAlreadyConfirmed
 	}
+	if revoker, ok := s.tokens.(ActiveTokenRevoker); ok {
+		if err := revoker.RevokeActive(ctx, account.ID, confirmationPurpose, s.now()); err != nil {
+			return "", fmt.Errorf("invalidate previous confirmation codes: %w", err)
+		}
+	}
 	code, codeHash, err := s.newConfirmationCode()
 	if err != nil {
 		return "", fmt.Errorf("generate confirmation code: %w", err)
@@ -270,6 +282,11 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) (string, err
 	}
 	if err != nil {
 		return "", fmt.Errorf("find account for password reset: %w", err)
+	}
+	if revoker, ok := s.tokens.(ActiveTokenRevoker); ok {
+		if err := revoker.RevokeActive(ctx, account.ID, passwordResetPurpose, s.now()); err != nil {
+			return "", fmt.Errorf("invalidate previous password reset codes: %w", err)
+		}
 	}
 	code, codeHash, err := s.newConfirmationCode()
 	if err != nil {
@@ -327,6 +344,9 @@ func (s *Service) ResetPassword(ctx context.Context, email, code, newPassword st
 		return domainuser.User{}, fmt.Errorf("find password reset code: %w", err)
 	}
 	if token.UsedAt != nil || !s.now().Before(token.ExpiresAt) {
+		if token.UsedAt == nil {
+			_ = s.tokens.Revoke(ctx, token.TokenHash, s.now())
+		}
 		return domainuser.User{}, ErrInvalidResetCode
 	}
 

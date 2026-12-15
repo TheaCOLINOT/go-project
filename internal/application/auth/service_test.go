@@ -105,6 +105,37 @@ func TestForgotAndResetPassword(t *testing.T) {
 	}
 }
 
+func TestConfirmationAndResetCodesExpire(t *testing.T) {
+	users := &memoryUsers{byEmail: make(map[string]domainuser.User)}
+	tokens := &memoryTokens{byHash: make(map[string]domainuser.AuthToken)}
+	service := New(users, tokens, testHasher{})
+	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return now }
+	service.newConfirmationCode = func() (string, string, error) {
+		return "123456", hashToken("123456"), nil
+	}
+
+	account, err := service.Register(context.Background(), "ada@example.com", "old-password")
+	if err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	service.now = func() time.Time { return now.Add(confirmationLifetime) }
+	if _, err := service.Confirm(context.Background(), account.Email, "123456"); !errors.Is(err, ErrInvalidConfirmationCode) {
+		t.Fatalf("Confirm() at expiry error = %v, want ErrInvalidConfirmationCode", err)
+	}
+
+	account.IsConfirmed = true
+	users.byEmail[account.Email] = account
+	service.now = func() time.Time { return now }
+	if _, err := service.ForgotPassword(context.Background(), account.Email); err != nil {
+		t.Fatalf("ForgotPassword() error = %v", err)
+	}
+	service.now = func() time.Time { return now.Add(passwordResetLifetime) }
+	if _, err := service.ResetPassword(context.Background(), account.Email, "123456", "new-password"); !errors.Is(err, ErrInvalidResetCode) {
+		t.Fatalf("ResetPassword() at expiry error = %v, want ErrInvalidResetCode", err)
+	}
+}
+
 func TestRegisterAndResendSendConfirmationCode(t *testing.T) {
 	users := &memoryUsers{byEmail: make(map[string]domainuser.User)}
 	tokens := &memoryTokens{byHash: make(map[string]domainuser.AuthToken)}
@@ -246,5 +277,15 @@ func (r *memoryTokens) Revoke(_ context.Context, tokenHash string, usedAt time.T
 	}
 	token.UsedAt = &usedAt
 	r.byHash[tokenHash] = token
+	return nil
+}
+
+func (r *memoryTokens) RevokeActive(_ context.Context, userID, purpose string, usedAt time.Time) error {
+	for hash, token := range r.byHash {
+		if token.UserID == userID && token.Purpose == purpose && token.UsedAt == nil {
+			token.UsedAt = &usedAt
+			r.byHash[hash] = token
+		}
+	}
 	return nil
 }

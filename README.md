@@ -43,6 +43,8 @@ passe de développement hors environnement local.
   valable 24 heures.
 - `POST /api/auth/confirm` — confirme un compte avec son adresse e-mail et le
   code à 6 chiffres envoyé lors de l'inscription.
+- Les codes de confirmation et de réinitialisation expirent au bout de
+  15 minutes. Un code utilisé ou expiré ne peut plus être accepté.
 - `POST /api/auth/resend-confirmation` — génère un nouveau code de confirmation
   pour un compte non confirmé.
 - `POST /api/auth/forgot-password` — demande un code à 6 chiffres valable

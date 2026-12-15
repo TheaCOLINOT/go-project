@@ -58,7 +58,7 @@ func (r *AuthTokenRepository) Find(ctx context.Context, tokenHash, purpose strin
 func (r *AuthTokenRepository) Revoke(ctx context.Context, tokenHash string, usedAt time.Time) error {
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE auth_tokens SET used_at = $2
-		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2`,
+		WHERE token_hash = $1 AND used_at IS NULL`,
 		tokenHash, usedAt,
 	)
 	if err != nil {
@@ -70,6 +70,19 @@ func (r *AuthTokenRepository) Revoke(ctx context.Context, tokenHash string, used
 	}
 	if rows == 0 {
 		return domainuser.ErrNotFound
+	}
+	return nil
+}
+
+// RevokeActive invalidates active tokens for a user and purpose.
+func (r *AuthTokenRepository) RevokeActive(ctx context.Context, userID, purpose string, usedAt time.Time) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE auth_tokens SET used_at = $3
+		WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL`,
+		userID, purpose, usedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("revoke active auth tokens: %w", err)
 	}
 	return nil
 }
