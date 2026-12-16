@@ -114,6 +114,12 @@ func account(t *testing.T, h http.Handler, db *sql.DB, email, role string) strin
 			t.Fatal(err)
 		}
 	}
+	return loginAccount(t, h, email)
+}
+
+func loginAccount(t *testing.T, h http.Handler, email string) string {
+	t.Helper()
+	body := fmt.Sprintf(`{"email":%q,"password":"integration-password"}`, email)
 	w := request(t, h, "POST", "/api/auth/login", "", body, 200)
 	var login struct {
 		Token string `json:"access_token"`
