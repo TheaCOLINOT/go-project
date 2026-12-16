@@ -71,6 +71,12 @@ func NewClientServer(baseURL string, signer charmssh.Signer) (*charmssh.Server, 
 		return true
 	}
 	server.Handler = func(session charmssh.Session) {
+		captured, ok := pending.LoadAndDelete(session)
+		if !ok {
+			io.WriteString(session, "Un terminal est requis : utiliser ssh -t.\r\n")
+			session.Exit(1)
+			return
+		}
 		state, ok := session.Context().Value(sessionKey{}).(*sessionState)
 		if !ok || !state.used.CompareAndSwap(false, true) {
 			io.WriteString(session, "Une seule interface par connexion SSH est autorisée.\r\n")
@@ -78,12 +84,6 @@ func NewClientServer(baseURL string, signer charmssh.Signer) (*charmssh.Server, 
 			return
 		}
 		defer state.close()
-		captured, ok := pending.LoadAndDelete(session)
-		if !ok {
-			io.WriteString(session, "Un terminal est requis : utiliser ssh -t.\r\n")
-			session.Exit(1)
-			return
-		}
 		terminal := captured.(clientTerminal)
 		pty, resize := terminal.pty, terminal.resize
 		if pty.Window.Width <= 0 || pty.Window.Height <= 0 {

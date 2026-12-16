@@ -83,11 +83,14 @@ func TestTerminalCartOverSSH(t *testing.T) {
 	if err := session.Shell(); err != nil {
 		t.Fatal(err)
 	}
+	offset := 0
 	wait := func(value string) {
 		t.Helper()
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
-			if strings.Contains(output.text(), value) {
+			text := output.text()
+			if i := strings.Index(text[offset:], value); i >= 0 {
+				offset += i + len(value)
 				return
 			}
 			time.Sleep(10 * time.Millisecond)
@@ -111,17 +114,36 @@ func TestTerminalCartOverSSH(t *testing.T) {
 	if err := db.QueryRow(`SELECT id FROM users WHERE email='terminal@example.com'`).Scan(&owner); err != nil {
 		t.Fatal(err)
 	}
-	v, err := repo.Get(context.Background(), owner)
-	if err != nil || len(v.Items) != 1 || v.Items[0].Quantity != 2 {
-		t.Fatalf("TUI addition not persisted: %+v %v", v, err)
+	checkCart := func(quantity int, total int64) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		for {
+			cart, err := repo.Get(ctx, owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(cart.Items) == 1 && cart.Items[0].Quantity == quantity {
+				if cart.TotalTTCCents != total {
+					t.Fatalf("total TTC de %d centimes, attendu %d", cart.TotalTTCCents, total)
+				}
+				return
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatalf("quantité attendue %d, panier reçu %+v", quantity, cart)
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
 	}
+	checkCart(2, 12000)
 	send("m")
-	time.Sleep(30 * time.Millisecond)
+	wait("Quantité")
 	send("\x01\x0b3\r")
-	wait("180,00")
+	checkCart(3, 18000)
 	send("d")
 	wait("Aucun article.")
-	v, err = repo.Get(context.Background(), owner)
+	v, err := repo.Get(t.Context(), owner)
 	if err != nil || len(v.Items) != 0 || v.TotalTTCCents != 0 {
 		t.Fatalf("TUI deletion not persisted: %+v %v", v, err)
 	}

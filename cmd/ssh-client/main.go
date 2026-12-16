@@ -27,7 +27,7 @@ func run() error {
 	}
 	key, err := os.ReadFile(keyPath)
 	if err != nil {
-		return errors.New("clé d’hôte SSH absente : définir SSH_HOST_KEY (voir docs/lancement-p2.md)")
+		return errors.New("clé d’hôte SSH absente : définir SSH_HOST_KEY (voir docs/produits-panier.md)")
 	}
 	signer, err := gossh.ParsePrivateKey(key)
 	if err != nil {
