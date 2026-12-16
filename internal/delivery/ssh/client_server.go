@@ -17,6 +17,10 @@ import (
 )
 
 type sessionKey struct{}
+type clientTerminal struct {
+	pty    charmssh.Pty
+	resize <-chan charmssh.Window
+}
 type sessionState struct {
 	api     *api.Client
 	used    atomic.Bool
@@ -56,7 +60,16 @@ func NewClientServer(baseURL string, signer charmssh.Signer) (*charmssh.Server, 
 		go func() { <-ctx.Done(); state.close() }()
 		return true
 	}
-	server.SessionRequestCallback = func(_ charmssh.Session, kind string) bool { return kind == "shell" }
+	var pending sync.Map
+	server.SessionRequestCallback = func(session charmssh.Session, kind string) bool {
+		// Capture the PTY in the request loop, before the session handler runs.
+		pty, resize, ok := session.Pty()
+		if kind != "shell" || !ok {
+			return false
+		}
+		pending.Store(session, clientTerminal{pty: pty, resize: resize})
+		return true
+	}
 	server.Handler = func(session charmssh.Session) {
 		state, ok := session.Context().Value(sessionKey{}).(*sessionState)
 		if !ok || !state.used.CompareAndSwap(false, true) {
@@ -65,26 +78,32 @@ func NewClientServer(baseURL string, signer charmssh.Signer) (*charmssh.Server, 
 			return
 		}
 		defer state.close()
-		pty, resize, ok := session.Pty()
+		captured, ok := pending.LoadAndDelete(session)
 		if !ok {
 			io.WriteString(session, "Un terminal est requis : utiliser ssh -t.\r\n")
 			session.Exit(1)
 			return
 		}
+		terminal := captured.(clientTerminal)
+		pty, resize := terminal.pty, terminal.resize
+		if pty.Window.Width <= 0 || pty.Window.Height <= 0 {
+			pty.Window.Width, pty.Window.Height = 80, 24
+		}
 		model := client.New(session.Context(), state.api)
 		model.DisableLogin = true
-		program := tea.NewProgram(model, tea.WithContext(session.Context()), tea.WithInput(session), tea.WithOutput(session), tea.WithEnvironment([]string{"TERM=" + pty.Term}), tea.WithoutSignalHandler())
+		program := tea.NewProgram(model, tea.WithContext(session.Context()), tea.WithInput(session), tea.WithOutput(session), tea.WithEnvironment([]string{"TERM=" + pty.Term}), tea.WithoutSignalHandler(), tea.WithWindowSize(pty.Window.Width, pty.Window.Height))
 		done := make(chan struct{})
 		defer close(done)
 		go func() {
-			program.Send(tea.WindowSizeMsg{Width: pty.Window.Width, Height: pty.Window.Height})
 			for {
 				select {
 				case window, open := <-resize:
 					if !open {
 						return
 					}
-					program.Send(tea.WindowSizeMsg{Width: window.Width, Height: window.Height})
+					if window.Width > 0 && window.Height > 0 {
+						program.Send(tea.WindowSizeMsg{Width: window.Width, Height: window.Height})
+					}
 				case <-done:
 					return
 				case <-session.Context().Done():

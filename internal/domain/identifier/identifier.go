@@ -4,11 +4,24 @@ package identifier
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"math/big"
 	"strings"
 )
 
-// NewBusiness returns a random business ID with 128 bits of entropy.
+// NewBusiness uses six alphanumeric characters for product and cart codes.
 func NewBusiness(prefix string) (string, error) {
+	if prefix == "PDT" || prefix == "BSK" {
+		const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+		var code [6]byte
+		for i := range code {
+			n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+			if err != nil {
+				return "", err
+			}
+			code[i] = alphabet[n.Int64()]
+		}
+		return prefix + "-" + string(code[:]), nil
+	}
 	var value [16]byte
 	if _, err := rand.Read(value[:]); err != nil {
 		return "", err

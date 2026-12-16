@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"sync"
 	"testing"
 
@@ -43,6 +44,9 @@ func TestCart(t *testing.T) {
 		t.Fatalf("wrong cart: %s", w.Body.String())
 	}
 	line := view.Items[0].ID
+	if view.BusinessID == nil || !regexp.MustCompile(`^BSK-[A-Z0-9]{6}$`).MatchString(*view.BusinessID) {
+		t.Fatal("unexpected cart code")
+	}
 	request(t, h, "PATCH", "/api/cart/items/"+line, bob, `{"quantity":1}`, 404)
 	request(t, h, "DELETE", "/api/cart/items/"+line, bob, "", 404)
 	request(t, h, "POST", "/api/cart/items", alice, fmt.Sprintf(`{"product_id":%q,"quantity":0}`, p.ID), 400)

@@ -21,6 +21,10 @@ type observedShop struct{ *Model }
 
 func (m observedShop) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if reply, ok := msg.(screenQuery); ok {
+		if m.busy {
+			reply <- "Chargement"
+			return m, nil
+		}
 		reply <- m.View().Content
 		return m, nil
 	}

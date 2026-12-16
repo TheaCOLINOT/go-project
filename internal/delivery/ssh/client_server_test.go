@@ -127,6 +127,11 @@ func TestSSHClientSessions(t *testing.T) {
 		if err := session.Shell(); err != nil {
 			t.Fatal(err)
 		}
+		for resize := 0; resize < 40; resize++ {
+			if err := session.WindowChange(24+resize%5, 80+resize%10); err != nil {
+				t.Fatal(err)
+			}
+		}
 		waitText(t, buffer, "Clavier")
 	}
 	for i, user := range []string{"alice", "bob"} {

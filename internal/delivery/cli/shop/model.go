@@ -38,6 +38,11 @@ type categoryList struct {
 	Items []dto.Category `json:"items"`
 }
 
+type signedOut struct {
+	notice string
+	err    error
+}
+
 // Model owns all state for exactly one terminal user.
 type Model struct {
 	ctx                   context.Context
@@ -101,6 +106,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if response, ok := msg.(signedOut); ok {
+		m.busy = false
+		m.loginForm()
+		m.status = response.notice
+		if response.err != nil {
+			m.status += " Déconnexion serveur non confirmée : " + response.err.Error()
+		}
+		return m, m.form.Init()
+	}
 	if _, ok := msg.(returnToCatalogue); ok {
 		m.orders = nil
 		return m, m.loadCatalogue()
@@ -124,6 +138,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.busy = false
 		if response.err != nil {
 			m.status = response.err.Error()
+			if response.kind == "login" {
+				m.loginForm()
+				return m, m.form.Init()
+			}
 			return m, nil
 		}
 		m.status = ""
@@ -140,7 +158,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			value := response.data.(*login)
 			if m.admin && value.User.Role != "admin" {
 				m.status = "Ce compte n’a pas le rôle administrateur. Appuie sur l pour changer de compte."
-				return m, nil
+				m.busy = true
+				return m, revokeSession(m.api.WithToken(value.Token), m.status)
 			}
 			m.api = m.api.WithToken(value.Token)
 			m.email, m.ownsToken = value.User.Email, true
@@ -148,6 +167,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "categories":
 			m.categories = response.data.(*categoryList).Items
 			return m, m.productForm()
+		case "searchCategories":
+			m.categories = response.data.(*categoryList).Items
+			return m, m.searchForm()
 		case "created":
 			m.status = "Produit créé."
 			return m, m.loadCatalogue()
@@ -192,8 +214,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = "Pour changer de compte, ferme cette connexion SSH puis reconnecte-toi."
 			return m, nil
 		}
-		m.loginForm()
-		return m, m.form.Init()
+		oldClient := m.api
+		m.api = m.api.WithToken("")
+		m.cart, m.detail = dto.Cart{}, dto.Product{}
+		m.products, m.categories = nil, nil
+		m.orders, m.form, m.submit = nil, nil, nil
+		m.email, m.filter, m.status = "", "", ""
+		m.ownsToken, m.busy, m.cursor, m.page = false, true, 0, "connexion"
+		return m, tea.Batch(m.spinner.Tick, revokeSession(oldClient, ""))
 	case "c":
 		return m, m.loadCatalogue()
 	case "b":
@@ -204,7 +232,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.loadCatalogue()
 	case "/":
-		return m, m.searchForm()
+		m.busy = true
+		return m, tea.Batch(m.spinner.Tick, m.call("searchCategories", "GET", "/api/categories", nil, &categoryList{}))
 	case "n":
 		if m.admin {
 			m.busy = true
@@ -269,7 +298,11 @@ func (m *Model) View() tea.View {
 	}
 	title := styles.Title.Render("E-commerce · " + role + " · " + m.page)
 	if m.form != nil {
-		return terminalView(title + "\n\n" + m.form.View())
+		notice := ""
+		if m.status != "" {
+			notice = styles.Failure.Render(m.status) + "\n\n"
+		}
+		return terminalView(title + "\n\n" + notice + m.form.View())
 	}
 	var body strings.Builder
 	if m.busy {
@@ -286,6 +319,13 @@ func (m *Model) View() tea.View {
 		}
 		fmt.Fprintf(&body, "%s · %s\n%s\nHT : %s · TVA : %.2f %%\nTTC : %s · Stock : %d\n\na : ajouter au panier · Échap : retour\n", p.Name, p.BusinessID, description, styles.Money(p.PriceHTCents), float64(p.VATRateBasisPoints)/100, styles.Money(p.PriceTTCCents), p.Stock)
 	} else {
+		if m.page == "panier" {
+			code := "Aucun panier enregistré"
+			if m.cart.BusinessID != nil {
+				code = "Panier " + *m.cart.BusinessID
+			}
+			body.WriteString(code + "\n\n")
+		}
 		count := m.count()
 		visible := max(1, m.height-10)
 		start := max(0, m.cursor-visible+1)
@@ -356,6 +396,21 @@ func terminalView(content string) tea.View {
 	return view
 }
 
+func revokeSession(client *api.Client, notice string) tea.Cmd {
+	return func() tea.Msg {
+		var err error
+		if client.Token != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			err = client.Do(ctx, "POST", "/api/auth/logout", nil, nil)
+			if failure, ok := err.(*api.Error); ok && failure.Status == 401 {
+				err = nil
+			}
+		}
+		return signedOut{notice: notice, err: err}
+	}
+}
+
 func (m *Model) setForm(form *huh.Form, submit func() tea.Cmd) tea.Cmd {
 	m.form = form.WithWidth(max(20, min(80, m.width-4)))
 	m.submit = submit
@@ -409,11 +464,19 @@ func (m *Model) quantityForm(replace bool) tea.Cmd {
 
 func (m *Model) searchForm() tea.Cmd {
 	keys := []string{"name", "description", "category_id", "min_price_ht_cents", "max_price_ht_cents", "min_price_ttc_cents", "max_price_ttc_cents"}
-	titles := []string{"Nom", "Description", "Catégorie (UUID, vide = toutes)", "HT minimum (centimes)", "HT maximum (centimes)", "TTC minimum (centimes)", "TTC maximum (centimes)"}
+	titles := []string{"Nom", "Description", "Catégorie", "HT minimum (centimes)", "HT maximum (centimes)", "TTC minimum (centimes)", "TTC maximum (centimes)"}
 	values := make([]string, len(keys))
 	fields := []huh.Field{}
 	for i := range keys {
-		input := huh.NewInput().Title(titles[i]).Value(&values[i])
+		if i == 2 {
+			options := []huh.Option[string]{huh.NewOption("Toutes les catégories", "")}
+			for _, category := range m.categories {
+				options = append(options, huh.NewOption(category.Name, category.ID))
+			}
+			fields = append(fields, huh.NewSelect[string]().Key(keys[i]).Title(titles[i]).Options(options...).Value(&values[i]))
+			continue
+		}
+		input := huh.NewInput().Key(keys[i]).Title(titles[i]).Value(&values[i])
 		if i >= 3 {
 			input.Validate(func(s string) error {
 				if s == "" {

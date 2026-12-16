@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -150,6 +151,9 @@ func TestCatalogue(t *testing.T) {
 	request(t, h, "POST", "/api/admin/products", client, "{}", 403)
 	request(t, h, "POST", "/api/admin/products", admin, `{"name":"bad"}`, 400)
 	p := createProduct(t, h, admin, " Clavier AZERTY ", 5000, 2000, 12)
+	if !regexp.MustCompile(`^PDT-[A-Z0-9]{6}$`).MatchString(p.BusinessID) {
+		t.Fatalf("unexpected product code: %s", p.BusinessID)
+	}
 	if p.PriceTTCCents != 6000 || p.Name != "Clavier AZERTY" || !strings.HasPrefix(p.BusinessID, "PDT-") {
 		t.Fatalf("invalid product: %+v", p)
 	}

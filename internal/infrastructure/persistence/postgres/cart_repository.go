@@ -19,12 +19,33 @@ func NewCartRepository(db *sql.DB) *CartRepository { return &CartRepository{db: 
 
 func lockCart(ctx context.Context, tx *sql.Tx, user string, create bool) (cart.Cart, error) {
 	if create {
-		id, err := identifier.NewBusiness("BSK")
-		if err != nil {
-			return cart.Cart{}, err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO carts(business_id,user_id) VALUES($1,$2) ON CONFLICT(user_id) DO NOTHING`, id, user); err != nil {
-			return cart.Cart{}, err
+		for attempt := 0; attempt < 3; attempt++ {
+			id, err := identifier.NewBusiness("BSK")
+			if err != nil {
+				return cart.Cart{}, err
+			}
+			result, err := tx.ExecContext(ctx, `INSERT INTO carts(business_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, id, user)
+			if err != nil {
+				return cart.Cart{}, err
+			}
+			inserted, err := result.RowsAffected()
+			if err != nil {
+				return cart.Cart{}, err
+			}
+			if inserted == 1 {
+				break
+			}
+			var existing cart.Cart
+			err = tx.QueryRowContext(ctx, `SELECT id,business_id,user_id,updated_at FROM carts WHERE user_id=$1 FOR UPDATE`, user).Scan(&existing.ID, &existing.BusinessID, &existing.UserID, &existing.UpdatedAt)
+			if err == nil {
+				return existing, nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return cart.Cart{}, err
+			}
+			if attempt == 2 {
+				return cart.Cart{}, fmt.Errorf("cart business ID retries exhausted")
+			}
 		}
 	}
 	var c cart.Cart

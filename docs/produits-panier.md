@@ -66,6 +66,10 @@ laisser tous les champs vides et valider : `c` conserve la recherche courante.
 Les formulaires demandent des centimes et des points de base, pas des euros
 ni des pourcentages décimaux.
 
+La recherche propose les catégories par leur nom, avec une option « Toutes
+les catégories ». Le panier affiche son code `BSK-…`. Le changement de compte
+révoque la session précédente et efface les données affichées avant la connexion.
+
 L’application admin permet aussi d’ouvrir la gestion des commandes avec `o`.
 Dans le panier client, `p` ouvre le paiement simulé avec la session courante ;
 `o` ouvre le menu des commandes. L’option « Retour au catalogue » revient aux
@@ -140,7 +144,9 @@ est déterminé par le compte authentifié.
 | DELETE | `/api/cart/items/{id}` | Suppression d’une ligne du panier connecté |
 
 Les chemins et références JSON utilisent les UUID techniques. Les identifiants
-métier aléatoires portent les préfixes `PDT`, `BSK` et `ITM`. Le JSON de succès
+métier des nouveaux produits et paniers suivent les formats `PDT-XXXXXX` et
+`BSK-XXXXXX`, avec six caractères alphanumériques. Les codes existants sont
+conservés. Les lignes de panier portent le préfixe `ITM`. Le JSON de succès
 est un objet direct ; les listes utilisent `{"items":[]}` et les erreurs
 `{"error":"message"}`. La création retourne 201, les lectures et mutations
 de quantité 200, la suppression 204.
