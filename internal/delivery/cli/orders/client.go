@@ -48,20 +48,26 @@ func (m *Model) home() tea.Cmd {
 	if m.admin {
 		return m.adminMenu()
 	}
+	choices := []huh.Option[string]{
+		huh.NewOption("Mes commandes", "list"),
+		huh.NewOption("Payer mon panier", "pay"),
+	}
+	if m.back != nil {
+		choices = append(choices, huh.NewOption("Retour au catalogue", "back"))
+	}
+	choices = append(choices, huh.NewOption("Déconnexion", "quit"))
 	return m.showForm("Mes achats", func(f *huh.Form) tea.Cmd {
 		switch f.GetString("action") {
 		case "list":
 			return m.list()
 		case "pay":
 			return m.preview()
+		case "back":
+			return m.back()
 		default:
 			return tea.Quit
 		}
-	}, huh.NewSelect[string]().Key("action").Options(
-		huh.NewOption("Mes commandes", "list"),
-		huh.NewOption("Payer mon panier", "pay"),
-		huh.NewOption("Déconnexion", "quit"),
-	))
+	}, huh.NewSelect[string]().Key("action").Options(choices...))
 }
 
 func (m *Model) orderPath() string {

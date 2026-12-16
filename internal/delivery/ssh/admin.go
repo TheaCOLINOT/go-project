@@ -9,14 +9,21 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/ssh"
-	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/orders"
+	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/admin"
+	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/api"
 	gossh "golang.org/x/crypto/ssh"
 )
 
-func NewAdminServer(address string, host gossh.Signer, authorized gossh.PublicKey) *ssh.Server {
+func NewAdminServer(baseURL string, host gossh.Signer, authorized gossh.PublicKey) (*ssh.Server, error) {
+	base, err := api.New(baseURL, "")
+	if err != nil {
+		return nil, err
+	}
+	if host == nil || authorized == nil {
+		return nil, fmt.Errorf("clés SSH du serveur et de l’administrateur requises")
+	}
 	var pending sync.Map
 	return &ssh.Server{
-		Addr:        address,
 		HostSigners: []ssh.Signer{host},
 		PublicKeyHandler: func(ctx ssh.Context, key ssh.PublicKey) bool {
 			return ctx.User() == "admin" && bytes.Equal(authorized.Marshal(), key.Marshal())
@@ -28,7 +35,7 @@ func NewAdminServer(address string, host gossh.Signer, authorized gossh.PublicKe
 			if kind != "shell" || !ok {
 				return false
 			}
-			pending.Store(s, func() { runAdmin(s, terminal, windows) })
+			pending.Store(s, func() { runAdmin(s, terminal, windows, base) })
 			return true
 		},
 		Handler: func(s ssh.Session) {
@@ -36,13 +43,13 @@ func NewAdminServer(address string, host gossh.Signer, authorized gossh.PublicKe
 				start.(func())()
 			}
 		},
-	}
+	}, nil
 }
 
-func runAdmin(s ssh.Session, terminal ssh.Pty, windows <-chan ssh.Window) {
+func runAdmin(s ssh.Session, terminal ssh.Pty, windows <-chan ssh.Window, base *api.Client) {
 	ctx, cancel := context.WithCancel(s.Context())
 	defer cancel()
-	model := orders.NewAdmin()
+	model := admin.New(ctx, base)
 	if terminal.Window.Width <= 0 || terminal.Window.Height <= 0 {
 		terminal.Window.Width, terminal.Window.Height = 80, 24
 	}

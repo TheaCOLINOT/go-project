@@ -26,21 +26,42 @@ type Model struct {
 	action        func() tea.Cmd
 	loading       bool
 	width, height int
+	back          func() tea.Cmd
+	sharedSession bool
+	ctx           context.Context
 }
 
 func NewClient() *Model { return newModel(false) }
 
 func newModel(admin bool) *Model {
-	m := &Model{api: newClient(), admin: admin, page: viewport.New()}
+	m := &Model{api: newClient(), admin: admin, page: viewport.New(), ctx: context.Background()}
 	m.page.SoftWrap = true
 	m.resize(80, 24)
 	return m
 }
 
-func (m *Model) Init() tea.Cmd { return m.login() }
+func (m *Model) Init() tea.Cmd {
+	if m.api.token != "" {
+		return m.home()
+	}
+	return m.login()
+}
+
+// NewSession reuses an authenticated catalogue session without a second login.
+func NewSession(ctx context.Context, baseURL, token, email string, admin bool, back func() tea.Cmd) *Model {
+	m := newModel(admin)
+	m.api.base = strings.TrimRight(baseURL, "/") + "/api"
+	m.api.token = token
+	m.email, m.back, m.sharedSession = email, back, true
+	m.ctx = ctx
+	return m
+}
+
+// Payment opens the existing checkout preview for an authenticated session.
+func (m *Model) Payment() tea.Cmd { return m.preview() }
 
 func (m *Model) Close() error {
-	if m.api.token == "" {
+	if m.api.token == "" || m.sharedSession {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -69,13 +90,17 @@ func request[T any](m *Model, method, path string, body any, success func(T) tea
 	m.loading = true
 	m.notice = ""
 	client := m.api
+	ctx := m.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	return func() tea.Msg {
 		var value T
 		var result any = &value
 		if method == "PATCH" {
 			result = nil
 		}
-		err := client.request(context.Background(), method, path, body, result)
+		err := client.request(ctx, method, path, body, result)
 		return response(func() tea.Cmd {
 			m.loading = false
 			if err != nil {

@@ -1,29 +1,42 @@
 # go-project
 
-Application e-commerce en Go organisée en quatre couches, domaine,
-application, infrastructure et interfaces.
+Application e-commerce en Go organisée en couches domain, application,
+infrastructure et delivery : authentification, catalogue, recherche, panier,
+paiement simulé et gestion des commandes, avec interfaces terminal et SSH.
 
-Le [guide des commandes et du paiement](docs/commandes.md) présente la
-démonstration Docker, les comptes de test, les deux interfaces terminal,
-l’accès SSH administrateur et les routes HTTP.
+Le lancement, les interfaces, les routes et les tests sont décrits dans
+[Produits et panier](docs/produits-panier.md) et
+[Commandes et paiement](docs/commandes.md).
 
 Les conventions de code et d'architecture sont décrites dans
 [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Base de données
 
-La base PostgreSQL et son schéma sont initialisés avec Docker Compose. Copiez
-`.env.example` vers `.env`, puis démarrez le service :
+Copiez `.env.example` vers `.env` puis démarrez PostgreSQL et la boîte locale
+Mailpit avec Docker Compose.
 
 ```sh
-docker compose up -d db
+docker compose up -d --wait db mailpit
 ```
 
-Les scripts `migrations/001` à `migrations/005` sont exécutés dans l'ordre
-lors de la première création du volume `postgres_data`. Si vous modifiez les
-migrations après cette initialisation, elles ne sont pas rejouées
-automatiquement : utilisez un outil de migration ou une base/volume neuf.
+Les migrations 001 à 006 sont exécutées dans l'ordre lors de la création du
+volume `postgres_data`. La dernière ajoute les catégories Informatique et Livres.
+Sur un volume existant, [appliquez la migration 006](docs/produits-panier.md#base-existante)
+une seule fois pour ajouter les catégories manquantes en conservant vos données.
 Les identifiants de développement sont configurables dans `.env`.
+
+La commande suivante crée le premier compte administrateur, déjà confirmé.
+
+```sh
+docker compose run --rm init-admin
+```
+
+En développement, [Mailpit](http://127.0.0.1:8025) reçoit les codes de
+confirmation et de réinitialisation localement. L'API lancée par Docker joint
+`mailpit:1025`. Avec `go run ./cmd/server`, la valeur par défaut est
+`localhost:1025`. Les variables `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`,
+`SMTP_USERNAME` et `SMTP_PASSWORD` permettent de changer de serveur SMTP.
 
 Le serveur lit également les variables `POSTGRES_HOST`, `POSTGRES_PORT`,
 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_SSLMODE`.
@@ -34,32 +47,28 @@ démarré la base, lancez `go run ./cmd/server` puis ouvrez
 correspondent à la configuration locale Docker Compose ; remplacez le mot de
 passe de développement hors environnement local.
 
-### Premier administrateur
-
-Depuis la racine du projet, lancez la commande suivante pour la base de développement.
-
-```sh
-docker compose run --rm init-admin
-```
-
-Saisissez une adresse libre et confirmez le mot de passe masqué. Avec Go installé,
-`go run ./cmd/init-admin` utilise les mêmes variables PostgreSQL que le serveur.
-La commande crée un compte confirmé une seule fois. Elle refuse une adresse déjà
-utilisée et ne modifie aucun compte si un administrateur existe déjà.
-La démo Docker possède ses propres comptes et reste indépendante.
-
 ### Authentification et utilisateurs
 
 - `POST /api/auth/register` — crée un compte client (`email`, `password`).
-- `POST /api/auth/login` — vérifie les identifiants et renvoie un jeton Bearer
-  valable 24 heures.
+- `POST /api/auth/login` — vérifie les identifiants et la confirmation du
+  compte, puis renvoie un jeton Bearer valable 24 heures. Un compte non
+  confirmé reçoit une réponse `403` (`account is not confirmed`) et aucun
+  jeton ; confirmez-le avec `/api/auth/confirm` avant de vous connecter.
+- `POST /api/auth/confirm` — confirme un compte avec son adresse e-mail et le
+  code à 6 chiffres envoyé lors de l'inscription.
+- Les codes de confirmation et de réinitialisation expirent au bout de
+  15 minutes. Un code utilisé ou expiré ne peut plus être accepté.
+- `POST /api/auth/resend-confirmation` — génère un nouveau code de confirmation
+  pour un compte non confirmé.
+- `POST /api/auth/forgot-password` — demande un code à 6 chiffres valable
+  15 minutes pour réinitialiser le mot de passe. Renvoie toujours `204 No
+  Content` pour une adresse valide, qu'un compte existe ou non.
+- `POST /api/auth/reset-password` — remplace le mot de passe avec l'e-mail, le
+  code de réinitialisation et le nouveau mot de passe.
 - `GET /api/users/me` — renvoie le profil authentifié.
-- `GET /api/admin/users` — liste les comptes pour les administrateurs. Le filtre
-  `?role=customer` limite le résultat aux clients disponibles pour les commandes.
-- `GET /api/admin/users?role=admin` — liste les administrateurs.
 - `POST /api/auth/logout` — révoque le jeton Bearer utilisé.
 
-Exemple :
+Commencez par inscrire un client.
 
 ```sh
 curl -X POST http://localhost:8080/api/auth/register \
@@ -67,7 +76,15 @@ curl -X POST http://localhost:8080/api/auth/register \
   -d '{"email":"ada@example.com","password":"correct-horse-battery"}'
 ```
 
-La connexion s'effectue avec les mêmes champs JSON :
+Ouvrez Mailpit, puis remplacez `123456` par le code reçu pour ce compte.
+
+```sh
+curl -X POST http://localhost:8080/api/auth/confirm \
+  -H "Content-Type: application/json" \
+  -d '{"email":"ada@example.com","code":"123456"}'
+```
+
+Le compte confirmé peut se connecter depuis le terminal client ou via l'API.
 
 ```sh
 curl -X POST http://localhost:8080/api/auth/login \
@@ -112,5 +129,11 @@ Le serveur s'exécute depuis `cmd/server` :
 go run ./cmd/server
 ```
 
-Les interfaces de commandes sont disponibles dans `cmd/client` et `cmd/admin`.
-Le serveur SSH administrateur se trouve dans `cmd/ssh-admin`.
+Les autres exécutables sont disponibles dans `cmd/client`, `cmd/admin`,
+`cmd/ssh-client` et `cmd/ssh-admin`. Dans le catalogue, `o` ouvre les commandes ;
+dans le panier, `p` ouvre le paiement simulé, avec la même session.
+
+Le [guide de démonstration SSH](docs/commandes.md#accès-ssh-client-et-administrateur)
+décrit le lancement simultané du client sur le port 2222 et de l'administration
+sur le port 2223. Le terminal administrateur propose la création de produits
+avec `n` et la gestion des commandes avec `o`.

@@ -79,7 +79,8 @@ func execSQL(t *testing.T, db *sql.DB, query string) {
 func TestOrders(t *testing.T) {
 	db := testDatabase(t)
 	customers := postgres.NewUserRepository(db)
-	accounts := auth.New(customers, postgres.NewAuthTokenRepository(db), testHasher{})
+	codes := make(inbox)
+	accounts := auth.New(customers, postgres.NewAuthTokenRepository(db), testHasher{}, codes)
 	repo := postgres.NewOrderRepository(db)
 	pay := postgres.NewPaymentRepository(db)
 	userService := users.New(customers)
@@ -89,6 +90,9 @@ func TestOrders(t *testing.T) {
 	ctx := context.Background()
 	login := func(email string) string {
 		if _, err := accounts.Register(ctx, email, "test-client"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := accounts.Confirm(ctx, email, codes[email]); err != nil {
 			t.Fatal(err)
 		}
 		_, token, err := accounts.Login(ctx, email, "test-client")
@@ -108,9 +112,9 @@ func TestOrders(t *testing.T) {
 	}
 	execSQL(t, db, `INSERT INTO categories(name) VALUES ('Bureau');
         INSERT INTO products(business_id,category_id,name,price_ht_cents,vat_rate_basis_points,stock)
-            SELECT 'PDT-ABC123',id,'Clavier',1000,2000,9 FROM categories;
+            SELECT 'PDT-ABC123',id,'Clavier',1000,2000,9 FROM categories WHERE name='Bureau';
         INSERT INTO products(business_id,category_id,name,price_ht_cents,vat_rate_basis_points,stock)
-            SELECT 'PDT-ABC124',id,'Carnet',100,550,5 FROM categories;
+            SELECT 'PDT-ABC124',id,'Carnet',100,550,5 FROM categories WHERE name='Bureau';
         INSERT INTO carts(business_id,user_id) SELECT 'BSK-ABC123',id FROM users WHERE email='lea@example.org';`)
 	call := func(token, method, path string, body any) *httptest.ResponseRecorder {
 		data, err := json.Marshal(body)

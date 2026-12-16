@@ -19,3 +19,6 @@ go.work.sum
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local SSH host keys
+.ssh/

@@ -1,15 +1,25 @@
 package main
 
 import (
-	"log"
-
 	tea "charm.land/bubbletea/v2"
-	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/orders"
+	"context"
+	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/api"
+	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/client"
+	"log"
+	"os"
 )
 
 func main() {
-	model := orders.NewClient()
-	_, err := tea.NewProgram(model).Run()
+	base := os.Getenv("API_URL")
+	if base == "" {
+		base = "http://localhost:8080"
+	}
+	c, err := api.New(base, os.Getenv("API_TOKEN"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	model := client.New(context.Background(), c)
+	_, err = tea.NewProgram(model).Run()
 	if closeErr := model.Close(); closeErr != nil {
 		log.Print(closeErr)
 	}

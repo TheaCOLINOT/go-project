@@ -16,20 +16,26 @@ import (
 func NewAdmin() *Model { return newModel(true) }
 
 func (m *Model) adminMenu() tea.Cmd {
+	choices := []huh.Option[string]{
+		huh.NewOption("Toutes les commandes", "list"),
+		huh.NewOption("Créer une commande", "new"),
+	}
+	if m.back != nil {
+		choices = append(choices, huh.NewOption("Retour au catalogue", "back"))
+	}
+	choices = append(choices, huh.NewOption("Déconnexion", "quit"))
 	return m.showForm("Suivi des commandes", func(f *huh.Form) tea.Cmd {
 		switch f.GetString("action") {
 		case "list":
 			return m.list()
 		case "new":
 			return request(m, "GET", "/admin/users?role=customer", nil, m.chooseCustomer)
+		case "back":
+			return m.back()
 		default:
 			return tea.Quit
 		}
-	}, huh.NewSelect[string]().Key("action").Options(
-		huh.NewOption("Toutes les commandes", "list"),
-		huh.NewOption("Créer une commande", "new"),
-		huh.NewOption("Déconnexion", "quit"),
-	))
+	}, huh.NewSelect[string]().Key("action").Options(choices...))
 }
 
 func (m *Model) chooseCustomer(accounts []dto.User) tea.Cmd {

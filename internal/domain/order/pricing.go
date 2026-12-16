@@ -3,6 +3,7 @@ package order
 import (
 	"crypto/rand"
 	"errors"
+	"github.com/TheaCOLINOT/go-project/internal/domain/product"
 	"math"
 	"math/big"
 )
@@ -36,14 +37,11 @@ func NewCode() (string, error) {
 }
 
 func PriceTTC(ht int64, vat int) (int64, error) {
-	if ht < 0 || vat < 0 || vat > math.MaxInt32 {
+	ttc, err := (product.Product{PriceHTCents: ht, VATRateBasisPoints: vat}).PriceTTC()
+	if err != nil {
 		return 0, ErrInvalidAmount
 	}
-	rate := 10000 + int64(vat)
-	if ht > (math.MaxInt64-5000)/rate {
-		return 0, ErrInvalidAmount
-	}
-	return (ht*rate + 5000) / 10000, nil
+	return ttc, nil
 }
 
 func Total(items []OrderItem) (int64, error) {

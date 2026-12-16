@@ -12,11 +12,14 @@ import (
 	"time"
 
 	applicationauth "github.com/TheaCOLINOT/go-project/internal/application/auth"
+	applicationcart "github.com/TheaCOLINOT/go-project/internal/application/cart"
 	applicationorder "github.com/TheaCOLINOT/go-project/internal/application/order"
 	applicationpayment "github.com/TheaCOLINOT/go-project/internal/application/payment"
+	applicationproduct "github.com/TheaCOLINOT/go-project/internal/application/product"
 	applicationuser "github.com/TheaCOLINOT/go-project/internal/application/user"
 	"github.com/TheaCOLINOT/go-project/internal/config"
 	deliveryhttp "github.com/TheaCOLINOT/go-project/internal/delivery/http"
+	infrastructureemail "github.com/TheaCOLINOT/go-project/internal/infrastructure/email"
 	"github.com/TheaCOLINOT/go-project/internal/infrastructure/persistence/postgres"
 	"github.com/TheaCOLINOT/go-project/internal/infrastructure/security"
 )
@@ -43,7 +46,18 @@ func run() error {
 
 	users := postgres.NewUserRepository(db)
 	tokens := postgres.NewAuthTokenRepository(db)
-	authService := applicationauth.New(users, tokens, passwordHasher{})
+	emailSettings, err := config.LoadEmail()
+	if err != nil {
+		return err
+	}
+	confirmationSender := infrastructureemail.NewSMTPSender(
+		emailSettings.Host,
+		emailSettings.Port,
+		emailSettings.Username,
+		emailSettings.Password,
+		emailSettings.From,
+	)
+	authService := applicationauth.New(users, tokens, passwordHasher{}, confirmationSender)
 	userService := applicationuser.New(users)
 	orders := postgres.NewOrderRepository(db)
 	orderService := applicationorder.New(orders)
@@ -52,6 +66,8 @@ func run() error {
 	server := &http.Server{
 		Addr: config.HTTPAddress(),
 		Handler: deliveryhttp.NewRouter(authService, userService,
+			deliveryhttp.WithProducts(applicationproduct.New(postgres.NewProductRepository(db))),
+			deliveryhttp.WithCart(applicationcart.New(postgres.NewCartRepository(db))),
 			deliveryhttp.OrderRoutes(orderService),
 			deliveryhttp.PaymentRoutes(paymentService),
 			deliveryhttp.AdminOrderRoutes(applicationorder.NewAdmin(orders), userService),
