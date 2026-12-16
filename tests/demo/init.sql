@@ -3,6 +3,7 @@
 \i /scripts/003_create_carts.sql
 \i /scripts/004_create_orders.sql
 \i /scripts/005_create_payments.sql
+\i /scripts/006_seed_categories.sql
 
 INSERT INTO users (business_id, email, password_hash, role, is_confirmed)
 SELECT code, email, 'pbkdf2_sha256$600000$1GrL5T0F9gVEDAHkQ3NaVA$22dIBsFilsDeHHNavC9lgf8kfPAcnNPBfGR+Nr8/YF0', role, true

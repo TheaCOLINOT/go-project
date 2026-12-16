@@ -108,9 +108,9 @@ func TestOrders(t *testing.T) {
 	}
 	execSQL(t, db, `INSERT INTO categories(name) VALUES ('Bureau');
         INSERT INTO products(business_id,category_id,name,price_ht_cents,vat_rate_basis_points,stock)
-            SELECT 'PDT-ABC123',id,'Clavier',1000,2000,9 FROM categories;
+            SELECT 'PDT-ABC123',id,'Clavier',1000,2000,9 FROM categories WHERE name='Bureau';
         INSERT INTO products(business_id,category_id,name,price_ht_cents,vat_rate_basis_points,stock)
-            SELECT 'PDT-ABC124',id,'Carnet',100,550,5 FROM categories;
+            SELECT 'PDT-ABC124',id,'Carnet',100,550,5 FROM categories WHERE name='Bureau';
         INSERT INTO carts(business_id,user_id) SELECT 'BSK-ABC123',id FROM users WHERE email='lea@example.org';`)
 	call := func(token, method, path string, body any) *httptest.ResponseRecorder {
 		data, err := json.Marshal(body)

@@ -81,13 +81,6 @@ func database(t *testing.T) *sql.DB {
 			t.Fatalf("migration %s: %v", filepath.Base(file), err)
 		}
 	}
-	seed, err := os.ReadFile("../../scripts/seed-demo.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(string(seed)); err != nil {
-		t.Fatal(err)
-	}
 	return db
 }
 
@@ -188,5 +181,33 @@ func TestCatalogue(t *testing.T) {
 	if strings.TrimSpace(w.Body.String()) != `{"items":[]}` {
 		t.Fatal(w.Body.String())
 	}
-	request(t, h, "GET", "/api/categories", "", "", 200)
+}
+
+func TestInitialCategories(t *testing.T) {
+	db := database(t)
+	h := router(db)
+	check := func() {
+		t.Helper()
+		w := request(t, h, "GET", "/api/categories", "", "", 200)
+		var result struct {
+			Items []dto.Category `json:"items"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		count := make(map[string]int)
+		for _, category := range result.Items {
+			count[category.Name]++
+		}
+		if count["Informatique"] != 1 || count["Livres"] != 1 {
+			t.Fatalf("catégories initiales incorrectes : %v", count)
+		}
+	}
+	check()
+	migration, err := os.ReadFile("../../migrations/006_seed_categories.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	execSQL(t, db, string(migration))
+	check()
 }

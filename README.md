@@ -20,10 +20,10 @@ La base PostgreSQL et son schéma sont initialisés avec Docker Compose. Copiez
 docker compose up -d db
 ```
 
-Les scripts `migrations/001` à `migrations/005` sont exécutés dans l'ordre
-lors de la première création du volume `postgres_data`. Si vous modifiez les
-migrations après cette initialisation, elles ne sont pas rejouées
-automatiquement : utilisez un outil de migration ou une base/volume neuf.
+Les migrations 001 à 006 sont exécutées dans l'ordre lors de la création du
+volume `postgres_data`. La dernière ajoute les catégories Informatique et Livres.
+Sur un volume existant, [appliquez la migration 006](docs/produits-panier.md#base-existante)
+une seule fois pour ajouter les catégories manquantes en conservant vos données.
 Les identifiants de développement sont configurables dans `.env`.
 
 Pour créer le premier compte administrateur avec les identifiants de votre choix :

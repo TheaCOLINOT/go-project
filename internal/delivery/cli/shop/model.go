@@ -501,7 +501,7 @@ func (m *Model) searchForm() tea.Cmd {
 
 func (m *Model) productForm() tea.Cmd {
 	if len(m.categories) == 0 {
-		m.status = "Aucune catégorie. Initialise les catégories de démonstration avant de créer un produit."
+		m.status = "Aucune catégorie. Applique la migration 006_seed_categories.sql avant de créer un produit."
 		return nil
 	}
 	var name, description, category string

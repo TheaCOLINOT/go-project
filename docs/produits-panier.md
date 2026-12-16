@@ -13,23 +13,26 @@ Le profil `app` lance PostgreSQL et l’API. Les identifiants de développement
 sont configurables dans `.env`, à partir de `.env.example`. `HTTP_PORT` et
 `POSTGRES_PORT` définissent les ports hôte, par défaut 8080 et 5432.
 
-Initialiser les catégories de démonstration ; le script peut être réexécuté :
+Les catégories Informatique et Livres sont ajoutées automatiquement à la
+création de la base.
+
+### Base existante
+
+Si la base a été créée avant la migration 006, lancer cette commande une fois.
+Elle conserve les produits, les comptes et les catégories existantes.
 
 ```powershell
-Get-Content -Raw scripts/seed-demo.sql | docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /docker-entrypoint-initdb.d/006_seed_categories.sql'
 ```
 
-Les comptes sont créés via `POST /api/auth/register`, avec les champs `email`
-et `password`. Pour préparer un administrateur de développement, ouvrir psql :
+### Comptes et interfaces
+
+Les comptes clients sont créés via `POST /api/auth/register`, avec les champs
+`email` et `password`. Pour créer le premier administrateur, utilisez la commande
+suivante puis saisissez son adresse et son mot de passe.
 
 ```powershell
-docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-```
-
-Promouvoir le compte choisi puis quitter avec `\q` :
-
-```sql
-UPDATE users SET role='admin' WHERE email='adresse-choisie@example.com';
+docker compose run --rm init-admin
 ```
 
 Ouvrir deux terminaux à la racine du dépôt pour les interfaces :
