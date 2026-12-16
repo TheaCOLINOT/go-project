@@ -12,6 +12,8 @@ import (
 	"time"
 
 	applicationauth "github.com/TheaCOLINOT/go-project/internal/application/auth"
+	applicationcart "github.com/TheaCOLINOT/go-project/internal/application/cart"
+	applicationproduct "github.com/TheaCOLINOT/go-project/internal/application/product"
 	applicationuser "github.com/TheaCOLINOT/go-project/internal/application/user"
 	"github.com/TheaCOLINOT/go-project/internal/config"
 	deliveryhttp "github.com/TheaCOLINOT/go-project/internal/delivery/http"
@@ -45,8 +47,10 @@ func run() error {
 	userService := applicationuser.New(users)
 
 	server := &http.Server{
-		Addr:              config.HTTPAddress(),
-		Handler:           deliveryhttp.NewRouter(authService, userService),
+		Addr: config.HTTPAddress(),
+		Handler: deliveryhttp.NewRouter(authService, userService,
+			deliveryhttp.WithProducts(applicationproduct.New(postgres.NewProductRepository(db))),
+			deliveryhttp.WithCart(applicationcart.New(postgres.NewCartRepository(db)))),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

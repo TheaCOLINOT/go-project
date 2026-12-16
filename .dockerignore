@@ -1,0 +1,12 @@
+.git
+.idea
+.vscode
+.env
+.env.*
+!.env.example
+*.exe
+*.test
+*.out
+coverage.out
+*.log
+.ssh

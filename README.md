@@ -1,8 +1,15 @@
 # go-project
 
-Squelette d'une application e-commerce en Go, organisé selon les couches
-domain, application, infrastructure et delivery. Les fichiers de structure
-ne contiennent pas encore la logique métier.
+Application e-commerce en Go organisée en couches domain, application,
+infrastructure et delivery. Cette branche fournit l’authentification existante
+de P1 et la partie P2 : catalogue, recherche, création de produits, panier,
+interfaces terminal client/admin produits et accès SSH client.
+
+Le paiement et les commandes P3 ne sont pas encore implémentés. Le panier
+est sauvegardé et fournit des points d’intégration transactionnels.
+
+Le lancement, les interfaces, les routes et les tests sont décrits dans
+[Produits et panier](docs/produits-panier.md).
 
 Les conventions de code et d'architecture sont décrites dans
 [CONVENTIONS.md](CONVENTIONS.md).
@@ -93,4 +100,4 @@ go run ./cmd/server
 ```
 
 Les autres exécutables sont disponibles dans `cmd/client`, `cmd/admin`,
-`cmd/ssh-client` et `cmd/ssh-admin`.
+`cmd/ssh-client`. Le point d’entrée `cmd/ssh-admin` est encore vide (P3).
