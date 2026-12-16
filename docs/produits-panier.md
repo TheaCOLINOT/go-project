@@ -9,7 +9,7 @@ docker compose --profile app up -d --build --wait
 Invoke-RestMethod http://localhost:8080/health
 ```
 
-Le profil `app` lance PostgreSQL et l’API. Les identifiants de développement
+Le profil `app` lance PostgreSQL, Mailpit et l’API. Les identifiants de développement
 sont configurables dans `.env`, à partir de `.env.example`. `HTTP_PORT` et
 `POSTGRES_PORT` définissent les ports hôte, par défaut 8080 et 5432.
 
@@ -27,9 +27,11 @@ docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d 
 
 ### Comptes et interfaces
 
-Les comptes clients sont créés via `POST /api/auth/register`, avec les champs
-`email` et `password`. Pour créer le premier administrateur, utilisez la commande
-suivante puis saisissez son adresse et son mot de passe.
+Créez un client via `POST /api/auth/register`, puis confirmez son compte avec
+le code reçu dans [Mailpit](http://127.0.0.1:8025). Les requêtes sont détaillées
+dans le [guide de connexion](../README.md#authentification-et-utilisateurs).
+Pour créer le premier administrateur, utilisez la commande suivante puis
+saisissez son adresse et son mot de passe.
 
 ```powershell
 docker compose run --rm init-admin
@@ -87,10 +89,11 @@ uniquement à l’initialisation d’une base neuve.
 
 ## Utilisation avec le serveur de développement
 
-Avec Go conforme à `go.mod`, lancer seulement la base puis le serveur :
+Avec la version de Go indiquée dans `go.mod`, démarrez la base et Mailpit
+avant de lancer le serveur.
 
 ```powershell
-docker compose up -d --wait db
+docker compose up -d --wait db mailpit
 go run ./cmd/server
 ```
 

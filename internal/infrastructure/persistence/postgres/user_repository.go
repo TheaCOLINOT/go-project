@@ -115,6 +115,32 @@ func (r *UserRepository) List(ctx context.Context, role string) ([]domainuser.Us
 	return accounts, rows.Err()
 }
 
+// Confirm marks the specified account as confirmed.
+func (r *UserRepository) Confirm(ctx context.Context, id string) (domainuser.User, error) {
+	account, err := scanUser(r.db.QueryRowContext(ctx, `
+		UPDATE users
+		SET is_confirmed = true
+		WHERE id = $1
+		RETURNING id, business_id, email, password_hash, role, is_confirmed, created_at`, id))
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("confirm user: %w", err)
+	}
+	return account, nil
+}
+
+// UpdatePassword replaces the password hash for the specified account.
+func (r *UserRepository) UpdatePassword(ctx context.Context, id, passwordHash string) (domainuser.User, error) {
+	account, err := scanUser(r.db.QueryRowContext(ctx, `
+		UPDATE users
+		SET password_hash = $2
+		WHERE id = $1
+		RETURNING id, business_id, email, password_hash, role, is_confirmed, created_at`, id, passwordHash))
+	if err != nil {
+		return domainuser.User{}, fmt.Errorf("update user password: %w", err)
+	}
+	return account, nil
+}
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }

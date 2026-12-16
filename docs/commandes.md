@@ -15,7 +15,10 @@ Ouvrez un autre terminal pour l'administration.
 docker compose -f tests/demo/compose.yaml exec api /tmp/admin
 ```
 
-Les trois comptes de démonstration utilisent le mot de passe fictif `demo-commandes`.
+Les trois comptes de démonstration sont déjà confirmés et utilisent le mot de
+passe fictif `demo-commandes`. Pour un nouveau compte, l'API de démonstration
+écoute sur le port 18080. Consultez son code dans [Mailpit](http://127.0.0.1:18025)
+puis validez-le via `POST /api/auth/confirm`.
 
 | Compte | Usage |
 |---|---|

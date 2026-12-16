@@ -18,6 +18,10 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  mailpit:
+    image: axllent/mailpit:v1.24.1
+    ports:
+      - "127.0.0.1::8025"
   server:
     build: .
     environment:
@@ -27,9 +31,12 @@ services:
       POSTGRES_USER: ecommerce
       POSTGRES_PASSWORD: local_test_only
       POSTGRES_SSLMODE: disable
+      SMTP_HOST: mailpit
       HTTP_ADDR: ":8080"
     ports:
       - "127.0.0.1::8080"
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started

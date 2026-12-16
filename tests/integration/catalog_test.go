@@ -84,11 +84,24 @@ func database(t *testing.T) *sql.DB {
 	return db
 }
 
-func router(db *sql.DB, options ...delivery.Module) http.Handler {
+type inbox map[string]string
+
+func (i inbox) Send(_ context.Context, email, code string) error {
+	i[email] = code
+	return nil
+}
+
+type testRouter struct {
+	http.Handler
+	codes inbox
+}
+
+func router(db *sql.DB, options ...delivery.Module) *testRouter {
 	users := postgres.NewUserRepository(db)
-	auth := applicationauth.New(users, postgres.NewAuthTokenRepository(db), hasher{})
+	codes := make(inbox)
+	auth := applicationauth.New(users, postgres.NewAuthTokenRepository(db), hasher{}, codes)
 	options = append([]delivery.Module{delivery.WithProducts(applicationproduct.New(postgres.NewProductRepository(db)))}, options...)
-	return delivery.NewRouter(auth, applicationuser.New(users), options...)
+	return &testRouter{Handler: delivery.NewRouter(auth, applicationuser.New(users), options...), codes: codes}
 }
 
 func request(t *testing.T, h http.Handler, method, path, token, body string, want int) *httptest.ResponseRecorder {
@@ -105,14 +118,18 @@ func request(t *testing.T, h http.Handler, method, path, token, body string, wan
 	return w
 }
 
-func account(t *testing.T, h http.Handler, db *sql.DB, email, role string) string {
+func account(t *testing.T, h *testRouter, db *sql.DB, email, role string) string {
 	t.Helper()
-	body := fmt.Sprintf(`{"email":%q,"password":"integration-password"}`, email)
-	request(t, h, "POST", "/api/auth/register", "", body, 201)
 	if role == "admin" {
-		if _, err := db.Exec(`UPDATE users SET role='admin' WHERE email=$1`, email); err != nil {
+		users := postgres.NewUserRepository(db)
+		if err := applicationauth.InitAdmin(t.Context(), users, security.HashPassword, email, "integration-password"); err != nil {
 			t.Fatal(err)
 		}
+	} else {
+		body := fmt.Sprintf(`{"email":%q,"password":"integration-password"}`, email)
+		request(t, h, "POST", "/api/auth/register", "", body, 201)
+		confirmation := fmt.Sprintf(`{"email":%q,"code":%q}`, email, h.codes[email])
+		request(t, h, "POST", "/api/auth/confirm", "", confirmation, 200)
 	}
 	return loginAccount(t, h, email)
 }

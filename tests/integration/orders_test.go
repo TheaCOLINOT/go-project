@@ -79,7 +79,8 @@ func execSQL(t *testing.T, db *sql.DB, query string) {
 func TestOrders(t *testing.T) {
 	db := testDatabase(t)
 	customers := postgres.NewUserRepository(db)
-	accounts := auth.New(customers, postgres.NewAuthTokenRepository(db), testHasher{})
+	codes := make(inbox)
+	accounts := auth.New(customers, postgres.NewAuthTokenRepository(db), testHasher{}, codes)
 	repo := postgres.NewOrderRepository(db)
 	pay := postgres.NewPaymentRepository(db)
 	userService := users.New(customers)
@@ -89,6 +90,9 @@ func TestOrders(t *testing.T) {
 	ctx := context.Background()
 	login := func(email string) string {
 		if _, err := accounts.Register(ctx, email, "test-client"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := accounts.Confirm(ctx, email, codes[email]); err != nil {
 			t.Fatal(err)
 		}
 		_, token, err := accounts.Login(ctx, email, "test-client")
