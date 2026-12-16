@@ -36,7 +36,7 @@ La démo expose l'API sur `http://127.0.0.1:18080`. Les données de démonstrati
 docker compose -f tests/demo/compose.yaml down
 ```
 
-## Administration par SSH
+## Accès SSH client et administrateur
 
 Dans la démo démarrée, créez une clé utilisateur de test dans un dossier temporaire et une clé d'hôte propre au conteneur. Ces commandes sont prévues pour PowerShell. Seule la clé publique utilisateur est copiée vers le serveur.
 
@@ -46,11 +46,23 @@ New-Item -ItemType Directory -Path $demo
 ssh-keygen -t ed25519 -f "$demo/admin"
 docker compose -f tests/demo/compose.yaml cp "$demo/admin.pub" api:/tmp/admin.pub
 docker compose -f tests/demo/compose.yaml exec api ssh-keygen -t ed25519 -f /tmp/host_key
+docker compose -f tests/demo/compose.yaml exec -d api /tmp/ssh-client
 docker compose -f tests/demo/compose.yaml exec -d api /tmp/ssh-admin
-ssh -t -o "UserKnownHostsFile=$demo/known_hosts" -i "$demo/admin" -p 2222 admin@127.0.0.1
 ```
 
-Laissez la phrase secrète de la **clé d'hôte temporaire** vide et comparez son empreinte avec celle affichée à la connexion. Connectez-vous ensuite à l'application avec `admin@demo.test`. La clé SSH autorise l'ouverture du terminal. L'API vérifie le rôle administrateur sur chaque opération.
+Laissez la phrase secrète de la **clé d'hôte temporaire** vide. Comparez son empreinte avec celle affichée à chaque première connexion.
+
+Sur le port 2222, le client utilise le mot de passe de son compte. Les touches `b`, `p` et `o` permettent de consulter le panier, de payer puis de retrouver la commande.
+
+```powershell
+ssh -t -o "UserKnownHostsFile=$demo/known_hosts" -p 2222 -l client@demo.test 127.0.0.1
+```
+
+Sur le port 2223, la clé SSH autorise l'ouverture du terminal administrateur. Connectez-vous à l'application avec `admin@demo.test`. Utilisez `n` pour créer un produit et `o` pour gérer les commandes. **Retour au catalogue** conserve la connexion. L'API vérifie le rôle administrateur sur chaque opération.
+
+```powershell
+ssh -t -o "UserKnownHostsFile=$demo/known_hosts" -i "$demo/admin" -p 2223 admin@127.0.0.1
+```
 
 ## Utilisation avec le serveur de développement
 
@@ -59,7 +71,7 @@ depuis la racine du projet. Les identifiants restent à votre choix et sont dist
 
 Avec Go 1.27 et la base habituelle du projet, démarrez `go run ./cmd/server` puis lancez `go run ./cmd/client` ou `go run ./cmd/admin`. Les interfaces utilisent `API_URL`, par défaut `http://localhost:8080`. Les données de la démo restent séparées.
 
-Pour `go run ./cmd/ssh-admin`, renseignez `SSH_HOST_KEY` avec le chemin de la clé privée du serveur et `SSH_ADMIN_PUBLIC_KEY` avec le chemin du fichier contenant une clé publique autorisée. Le serveur écoute par défaut sur `127.0.0.1:2222`. La variable `SSH_ADMIN_ADDR` permet de changer cette adresse.
+Pour `go run ./cmd/ssh-admin`, renseignez `SSH_HOST_KEY` avec le chemin de la clé privée du serveur et `SSH_ADMIN_PUBLIC_KEY` avec le chemin du fichier contenant une clé publique autorisée. Le serveur écoute par défaut sur `127.0.0.1:2223`. La variable `SSH_ADMIN_ADDR` permet de changer cette adresse. Le [serveur SSH client](produits-panier.md#accès-client-par-ssh) utilise le port 2222.
 
 ## Intégration avec les autres modules
 

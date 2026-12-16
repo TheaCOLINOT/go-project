@@ -105,3 +105,8 @@ go run ./cmd/server
 Les autres exécutables sont disponibles dans `cmd/client`, `cmd/admin`,
 `cmd/ssh-client` et `cmd/ssh-admin`. Dans le catalogue, `o` ouvre les commandes ;
 dans le panier, `p` ouvre le paiement simulé, avec la même session.
+
+Le [guide de démonstration SSH](docs/commandes.md#accès-ssh-client-et-administrateur)
+décrit le lancement simultané du client sur le port 2222 et de l'administration
+sur le port 2223. Le terminal administrateur propose la création de produits
+avec `n` et la gestion des commandes avec `o`.

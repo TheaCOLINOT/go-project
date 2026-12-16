@@ -32,7 +32,10 @@ func TestAdminSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	address := listener.Addr().String()
-	server := NewAdminServer(address, host, authorized.PublicKey())
+	server, err := NewAdminServer("http://localhost:8080", host, authorized.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
 	go server.Serve(listener)
 	defer server.Close()
 

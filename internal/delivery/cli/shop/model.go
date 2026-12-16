@@ -63,8 +63,6 @@ type Model struct {
 	orders                *orders.Model
 	email                 string
 	ownsToken             bool
-	// Checkout is supplied by P3 when its terminal payment module is available.
-	Checkout func(context.Context, *api.Client) tea.Cmd
 	// DisableLogin preserves the identity already authenticated by SSH.
 	DisableLogin bool
 }
@@ -157,7 +155,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "login":
 			value := response.data.(*login)
 			if m.admin && value.User.Role != "admin" {
-				m.status = "Ce compte n’a pas le rôle administrateur. Appuie sur l pour changer de compte."
+				m.status = "Ce compte n’a pas le rôle administrateur."
 				m.busy = true
 				return m, revokeSession(m.api.WithToken(value.Token), m.status)
 			}
@@ -225,7 +223,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "c":
 		return m, m.loadCatalogue()
 	case "b":
-		return m, m.loadCart()
+		if !m.admin {
+			return m, m.loadCart()
+		}
 	case "r":
 		if m.page == "panier" {
 			return m, m.loadCart()
@@ -255,7 +255,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 		}
 	case "a":
-		if m.page == "produit" {
+		if !m.admin && m.page == "produit" {
 			return m, m.quantityForm(false)
 		}
 	case "m":
@@ -269,10 +269,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(m.spinner.Tick, m.call("deleted", "DELETE", "/api/cart/items/"+line.ID, nil, nil))
 		}
 	case "p":
-		if m.page == "panier" {
-			if m.Checkout != nil {
-				return m, m.Checkout(m.ctx, m.api)
-			}
+		if !m.admin && m.page == "panier" {
 			return m, m.openOrders(true)
 		}
 	case "o":
@@ -294,7 +291,7 @@ func (m *Model) View() tea.View {
 	}
 	role := "Client"
 	if m.admin {
-		role = "Administration produits"
+		role = "Administration"
 	}
 	title := styles.Title.Render("E-commerce · " + role + " · " + m.page)
 	if m.form != nil {
@@ -304,10 +301,10 @@ func (m *Model) View() tea.View {
 		}
 		return terminalView(title + "\n\n" + notice + m.form.View())
 	}
-	var body strings.Builder
 	if m.busy {
-		body.WriteString(m.spinner.View() + " Chargement…\n")
+		return terminalView(title + "\n\n" + m.spinner.View() + " Chargement…")
 	}
+	var body strings.Builder
 	if m.status != "" {
 		body.WriteString(styles.Failure.Render(m.status) + "\n\n")
 	}
@@ -317,7 +314,11 @@ func (m *Model) View() tea.View {
 		if p.Description != nil {
 			description = *p.Description
 		}
-		fmt.Fprintf(&body, "%s · %s\n%s\nHT : %s · TVA : %.2f %%\nTTC : %s · Stock : %d\n\na : ajouter au panier · Échap : retour\n", p.Name, p.BusinessID, description, styles.Money(p.PriceHTCents), float64(p.VATRateBasisPoints)/100, styles.Money(p.PriceTTCCents), p.Stock)
+		fmt.Fprintf(&body, "%s · %s\n%s\nHT : %s · TVA : %.2f %%\nTTC : %s · Stock : %d\n\n", p.Name, p.BusinessID, description, styles.Money(p.PriceHTCents), float64(p.VATRateBasisPoints)/100, styles.Money(p.PriceTTCCents), p.Stock)
+		if !m.admin {
+			body.WriteString("a : ajouter au panier · ")
+		}
+		body.WriteString("Échap : retour\n")
 	} else {
 		if m.page == "panier" {
 			code := "Aucun panier enregistré"
@@ -357,10 +358,17 @@ func (m *Model) View() tea.View {
 			body.WriteString("\nTotal TTC : " + styles.Money(m.cart.TotalTTCCents) + "\nm : quantité · d : supprimer · p : paiement\n")
 		}
 	}
-	help := "↑/↓ : sélection · Entrée : fiche · / : rechercher · c : catalogue · b : panier · o : commandes · r : actualiser · l : connexion · q : quitter"
+	help := "↑/↓ : sélection · Entrée : fiche · / : rechercher · c : catalogue\n"
 	if m.admin {
-		help += " · n : créer un produit"
+		help += "n : créer un produit"
+	} else {
+		help += "b : panier"
 	}
+	help += " · o : commandes · r : actualiser"
+	if !m.DisableLogin {
+		help += " · l : connexion"
+	}
+	help += " · q : quitter"
 	return terminalView(title + "\n\n" + body.String() + "\n" + styles.Muted.Render(help))
 }
 
@@ -418,6 +426,7 @@ func (m *Model) setForm(form *huh.Form, submit func() tea.Cmd) tea.Cmd {
 }
 
 func (m *Model) loginForm() {
+	m.page = "Connexion"
 	var email, password string
 	m.setForm(huh.NewForm(huh.NewGroup(huh.NewInput().Title("Adresse e-mail").Value(&email), huh.NewInput().Title("Mot de passe").EchoMode(huh.EchoModePassword).Value(&password))), func() tea.Cmd {
 		body := map[string]string{"email": email, "password": password}

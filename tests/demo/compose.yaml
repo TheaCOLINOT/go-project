@@ -32,11 +32,13 @@ services:
       POSTGRES_PASSWORD: local_demo
       SSH_HOST_KEY: /tmp/host_key
       SSH_ADMIN_PUBLIC_KEY: /tmp/admin.pub
-      SSH_ADMIN_ADDR: 0.0.0.0:2222
+      SSH_ADDR: 0.0.0.0:2222
+      SSH_ADMIN_ADDR: 0.0.0.0:2223
     ports:
       - "127.0.0.1:18080:8080"
       - "127.0.0.1:2222:2222"
-    command: ["sh", "-ec", "go build -mod=readonly -o /tmp/ ./cmd/server ./cmd/client ./cmd/admin ./cmd/ssh-admin && exec /tmp/server"]
+      - "127.0.0.1:2223:2223"
+    command: ["sh", "-ec", "go build -mod=readonly -o /tmp/ ./cmd/server ./cmd/client ./cmd/admin ./cmd/ssh-client ./cmd/ssh-admin && exec /tmp/server"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
       interval: 3s

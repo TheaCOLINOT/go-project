@@ -11,7 +11,7 @@ import (
 func main() {
 	addr := os.Getenv("SSH_ADMIN_ADDR")
 	if addr == "" {
-		addr = "127.0.0.1:2222"
+		addr = "127.0.0.1:2223"
 	}
 	host, err := gossh.ParsePrivateKey(keyFile("SSH_HOST_KEY"))
 	if err != nil {
@@ -21,7 +21,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	server := ssh.NewAdminServer(addr, host, key)
+	baseURL := os.Getenv("API_URL")
+	if baseURL == "" {
+		baseURL = "http://localhost:8080"
+	}
+	server, err := ssh.NewAdminServer(baseURL, host, key)
+	if err != nil {
+		log.Fatal(err)
+	}
+	server.Addr = addr
 	log.Printf("Administration SSH sur %s", addr)
 	log.Fatal(server.ListenAndServe())
 }
