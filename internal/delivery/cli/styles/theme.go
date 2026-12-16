@@ -1,8 +1,8 @@
 package styles
 
 import (
+	"charm.land/lipgloss/v2"
 	"fmt"
-	"github.com/charmbracelet/lipgloss"
 )
 
 var (

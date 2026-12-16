@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	charmssh "charm.land/ssh"
-	tea "github.com/charmbracelet/bubbletea"
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/api"
@@ -73,7 +73,7 @@ func NewClientServer(baseURL string, signer charmssh.Signer) (*charmssh.Server, 
 		}
 		model := client.New(session.Context(), state.api)
 		model.DisableLogin = true
-		program := tea.NewProgram(model, tea.WithContext(session.Context()), tea.WithInput(session), tea.WithOutput(session), tea.WithEnvironment([]string{"TERM=" + pty.Term}), tea.WithAltScreen(), tea.WithoutSignalHandler())
+		program := tea.NewProgram(model, tea.WithContext(session.Context()), tea.WithInput(session), tea.WithOutput(session), tea.WithEnvironment([]string{"TERM=" + pty.Term}), tea.WithoutSignalHandler())
 		done := make(chan struct{})
 		defer close(done)
 		go func() {

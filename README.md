@@ -1,15 +1,12 @@
 # go-project
 
 Application e-commerce en Go organisée en couches domain, application,
-infrastructure et delivery. Cette branche fournit l’authentification existante
-de P1 et la partie P2 : catalogue, recherche, création de produits, panier,
-interfaces terminal client/admin produits et accès SSH client.
-
-Le paiement et les commandes P3 ne sont pas encore implémentés. Le panier
-est sauvegardé et fournit des points d’intégration transactionnels.
+infrastructure et delivery : authentification, catalogue, recherche, panier,
+paiement simulé et gestion des commandes, avec interfaces terminal et SSH.
 
 Le lancement, les interfaces, les routes et les tests sont décrits dans
-[Produits et panier](docs/produits-panier.md).
+[Produits et panier](docs/produits-panier.md) et
+[Commandes et paiement](docs/commandes.md).
 
 Les conventions de code et d'architecture sont décrites dans
 [CONVENTIONS.md](CONVENTIONS.md).
@@ -28,6 +25,12 @@ lors de la première création du volume `postgres_data`. Si vous modifiez les
 migrations après cette initialisation, elles ne sont pas rejouées
 automatiquement : utilisez un outil de migration ou une base/volume neuf.
 Les identifiants de développement sont configurables dans `.env`.
+
+Pour créer le premier compte administrateur avec les identifiants de votre choix :
+
+```sh
+docker compose run --rm init-admin
+```
 
 Le serveur lit également les variables `POSTGRES_HOST`, `POSTGRES_PORT`,
 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` et `POSTGRES_SSLMODE`.
@@ -100,4 +103,5 @@ go run ./cmd/server
 ```
 
 Les autres exécutables sont disponibles dans `cmd/client`, `cmd/admin`,
-`cmd/ssh-client`. Le point d’entrée `cmd/ssh-admin` est encore vide (P3).
+`cmd/ssh-client` et `cmd/ssh-admin`. Dans le catalogue, `o` ouvre les commandes ;
+dans le panier, `p` ouvre le paiement simulé, avec la même session.

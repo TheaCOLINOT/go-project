@@ -66,9 +66,10 @@ laisser tous les champs vides et valider : `c` conserve la recherche courante.
 Les formulaires demandent des centimes et des points de base, pas des euros
 ni des pourcentages décimaux.
 
-L’application admin de cette branche fournit la création de produits.
-Le paiement n’est pas encore raccordé à l’interface client de cette branche ;
-la touche `p` affiche un message et conserve le panier.
+L’application admin permet aussi d’ouvrir la gestion des commandes avec `o`.
+Dans le panier client, `p` ouvre le paiement simulé avec la session courante ;
+`o` ouvre le menu des commandes. L’option « Retour au catalogue » revient aux
+produits sans déconnexion. Voir [Commandes et paiement](commandes.md).
 
 ```powershell
 docker compose --profile app down
@@ -210,5 +211,6 @@ Remove-Item Env:TEST_DATABASE_URL
 docker compose -p p2-check -f compose.test.yml down
 ```
 
-Le parcours complet jusqu’au paiement et à la commande reste à vérifier
-après intégration des autres modules.
+Le test `TestCatalogueCartCheckout` couvre le parcours produits → panier →
+paiement → commande, le stock et les droits. Les tests de navigation couvrent
+le passage au paiement et le retour au catalogue avec la même session.

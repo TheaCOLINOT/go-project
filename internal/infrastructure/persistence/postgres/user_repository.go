@@ -22,11 +22,19 @@ func NewUserRepository(db *sql.DB) *UserRepository {
 
 // Create inserts a user and returns its database-generated fields.
 func (r *UserRepository) Create(ctx context.Context, account domainuser.User) (domainuser.User, error) {
-	err := r.db.QueryRowContext(ctx, `
-		INSERT INTO users (business_id, email, password_hash, role)
-		VALUES ($1, $2, $3, $4)
+	return insertUser(ctx, r.db, account)
+}
+
+type userInserter interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func insertUser(ctx context.Context, db userInserter, account domainuser.User) (domainuser.User, error) {
+	err := db.QueryRowContext(ctx, `
+		INSERT INTO users (business_id, email, password_hash, role, is_confirmed)
+		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, business_id, email, password_hash, role, is_confirmed, created_at`,
-		account.BusinessID, account.Email, account.PasswordHash, account.Role,
+		account.BusinessID, account.Email, account.PasswordHash, account.Role, account.IsConfirmed,
 	).Scan(
 		&account.ID, &account.BusinessID, &account.Email, &account.PasswordHash,
 		&account.Role, &account.IsConfirmed, &account.CreatedAt,
@@ -41,6 +49,28 @@ func (r *UserRepository) Create(ctx context.Context, account domainuser.User) (d
 		return domainuser.User{}, fmt.Errorf("insert user: %w", err)
 	}
 	return account, nil
+}
+
+func (r *UserRepository) CreateFirstAdmin(ctx context.Context, account domainuser.User) error {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		return fmt.Errorf("lock users: %w", err)
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE role=$1)", domainuser.RoleAdmin).Scan(&exists); err != nil {
+		return fmt.Errorf("check first admin: %w", err)
+	}
+	if exists {
+		return domainuser.ErrAdminExists
+	}
+	if _, err := insertUser(ctx, tx, account); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // FindByID returns the user with the given ID.
@@ -63,6 +93,26 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (domainu
 		return domainuser.User{}, fmt.Errorf("find user by email: %w", err)
 	}
 	return account, nil
+}
+
+func (r *UserRepository) List(ctx context.Context, role string) ([]domainuser.User, error) {
+	rows, err := r.db.QueryContext(ctx, `
+        SELECT id, business_id, email, role, is_confirmed, created_at
+        FROM users WHERE $1::text = '' OR role = $1
+        ORDER BY lower(email), id`, role)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
+	}
+	defer rows.Close()
+	var accounts []domainuser.User
+	for rows.Next() {
+		var u domainuser.User
+		if err := rows.Scan(&u.ID, &u.BusinessID, &u.Email, &u.Role, &u.IsConfirmed, &u.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan user: %w", err)
+		}
+		accounts = append(accounts, u)
+	}
+	return accounts, rows.Err()
 }
 
 type rowScanner interface {

@@ -90,10 +90,10 @@ func database(t *testing.T) *sql.DB {
 	return db
 }
 
-func router(db *sql.DB, options ...delivery.RouterOption) http.Handler {
+func router(db *sql.DB, options ...delivery.Module) http.Handler {
 	users := postgres.NewUserRepository(db)
 	auth := applicationauth.New(users, postgres.NewAuthTokenRepository(db), hasher{})
-	options = append([]delivery.RouterOption{delivery.WithProducts(applicationproduct.New(postgres.NewProductRepository(db)))}, options...)
+	options = append([]delivery.Module{delivery.WithProducts(applicationproduct.New(postgres.NewProductRepository(db)))}, options...)
 	return delivery.NewRouter(auth, applicationuser.New(users), options...)
 }
 

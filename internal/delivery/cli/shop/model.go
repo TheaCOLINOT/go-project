@@ -7,12 +7,14 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 
 	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/api"
+	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/orders"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/styles"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
 )
@@ -25,7 +27,8 @@ type result struct {
 type login struct {
 	Token string `json:"access_token"`
 	User  struct {
-		Role string `json:"role"`
+		Role  string `json:"role"`
+		Email string `json:"email"`
 	} `json:"user"`
 }
 type productList struct {
@@ -52,6 +55,9 @@ type Model struct {
 	form                  *huh.Form
 	submit                func() tea.Cmd
 	filter                string
+	orders                *orders.Model
+	email                 string
+	ownsToken             bool
 	// Checkout is supplied by P3 when its terminal payment module is available.
 	Checkout func(context.Context, *api.Client) tea.Cmd
 	// DisableLogin preserves the identity already authenticated by SSH.
@@ -92,8 +98,19 @@ func (m *Model) loadCart() tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if key, ok := msg.(tea.KeyMsg); ok && key.String() == "ctrl+c" {
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
 		return m, tea.Quit
+	}
+	if _, ok := msg.(returnToCatalogue); ok {
+		m.orders = nil
+		return m, m.loadCatalogue()
+	}
+	if m.orders != nil {
+		if size, ok := msg.(tea.WindowSizeMsg); ok {
+			m.width, m.height = size.Width, size.Height
+		}
+		_, cmd := m.orders.Update(msg)
+		return m, cmd
 	}
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		m.width = size.Width
@@ -126,6 +143,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.api = m.api.WithToken(value.Token)
+			m.email, m.ownsToken = value.User.Email, true
 			return m, m.loadCatalogue()
 		case "categories":
 			m.categories = response.data.(*categoryList).Items
@@ -162,7 +180,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 	}
-	key, ok := msg.(tea.KeyMsg)
+	key, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return m, nil
 	}
@@ -226,8 +244,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.Checkout != nil {
 				return m, m.Checkout(m.ctx, m.api)
 			}
-			m.status = "Le module de paiement P3 n’est pas encore disponible. Ton panier est sauvegardé."
+			return m, m.openOrders(true)
 		}
+	case "o":
+		return m, m.openOrders(false)
 	}
 	return m, nil
 }
@@ -239,14 +259,17 @@ func (m *Model) count() int {
 	return len(m.products)
 }
 
-func (m *Model) View() string {
+func (m *Model) View() tea.View {
+	if m.orders != nil {
+		return m.orders.View()
+	}
 	role := "Client"
 	if m.admin {
 		role = "Administration produits"
 	}
 	title := styles.Title.Render("E-commerce · " + role + " · " + m.page)
 	if m.form != nil {
-		return title + "\n\n" + m.form.View()
+		return terminalView(title + "\n\n" + m.form.View())
 	}
 	var body strings.Builder
 	if m.busy {
@@ -294,11 +317,43 @@ func (m *Model) View() string {
 			body.WriteString("\nTotal TTC : " + styles.Money(m.cart.TotalTTCCents) + "\nm : quantité · d : supprimer · p : paiement\n")
 		}
 	}
-	help := "↑/↓ : sélection · Entrée : fiche · / : rechercher · c : catalogue · b : panier · r : actualiser · l : connexion · q : quitter"
+	help := "↑/↓ : sélection · Entrée : fiche · / : rechercher · c : catalogue · b : panier · o : commandes · r : actualiser · l : connexion · q : quitter"
 	if m.admin {
 		help += " · n : créer un produit"
 	}
-	return title + "\n\n" + body.String() + "\n" + styles.Muted.Render(help)
+	return terminalView(title + "\n\n" + body.String() + "\n" + styles.Muted.Render(help))
+}
+
+type returnToCatalogue struct{}
+
+func (m *Model) openOrders(payment bool) tea.Cmd {
+	m.orders = orders.NewSession(m.ctx, m.api.BaseURL, m.api.Token, m.email, m.admin, func() tea.Cmd {
+		return func() tea.Msg { return returnToCatalogue{} }
+	})
+	m.orders.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+	if payment {
+		return m.orders.Payment()
+	}
+	return m.orders.Init()
+}
+
+// Close revokes only sessions opened by this local interface.
+func (m *Model) Close() error {
+	if !m.ownsToken || m.api.Token == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	err := m.api.Do(ctx, "POST", "/api/auth/logout", nil, nil)
+	m.api = m.api.WithToken("")
+	m.ownsToken = false
+	return err
+}
+
+func terminalView(content string) tea.View {
+	view := tea.NewView(content)
+	view.AltScreen = true
+	return view
 }
 
 func (m *Model) setForm(form *huh.Form, submit func() tea.Cmd) tea.Cmd {

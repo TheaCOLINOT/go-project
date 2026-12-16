@@ -21,7 +21,7 @@ func NewProductRepository(db DBTX) *ProductRepository { return &ProductRepositor
 
 type scanner interface{ Scan(...any) error }
 
-func scanProduct(row scanner) (product.Product, error) {
+func scanCatalogueProduct(row scanner) (product.Product, error) {
 	var p product.Product
 	err := row.Scan(&p.ID, &p.BusinessID, &p.CategoryID, &p.Name, &p.Description, &p.PriceHTCents, &p.VATRateBasisPoints, &p.Stock, &p.IsActive)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -32,7 +32,7 @@ func scanProduct(row scanner) (product.Product, error) {
 
 // Create inserts a product and maps known database constraint errors.
 func (r *ProductRepository) Create(ctx context.Context, p product.Product) (product.Product, error) {
-	created, err := scanProduct(r.db.QueryRowContext(ctx, `INSERT INTO products
+	created, err := scanCatalogueProduct(r.db.QueryRowContext(ctx, `INSERT INTO products
 		(business_id, category_id, name, description, price_ht_cents, vat_rate_basis_points, stock, is_active)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+productColumns,
 		p.BusinessID, p.CategoryID, p.Name, p.Description, p.PriceHTCents, p.VATRateBasisPoints, p.Stock, p.IsActive))
@@ -53,7 +53,7 @@ func (r *ProductRepository) Create(ctx context.Context, p product.Product) (prod
 
 // FindByID also returns inactive products for internal stock checks.
 func (r *ProductRepository) FindByID(ctx context.Context, id string) (product.Product, error) {
-	p, err := scanProduct(r.db.QueryRowContext(ctx, `SELECT `+productColumns+` FROM products WHERE id=$1`, id))
+	p, err := scanCatalogueProduct(r.db.QueryRowContext(ctx, `SELECT `+productColumns+` FROM products WHERE id=$1`, id))
 	if err != nil {
 		return p, fmt.Errorf("find product: %w", err)
 	}
@@ -102,7 +102,7 @@ func (r *ProductRepository) List(ctx context.Context, f product.Filter) ([]produ
 	defer rows.Close()
 	result := []product.Product{}
 	for rows.Next() {
-		p, err := scanProduct(rows)
+		p, err := scanCatalogueProduct(rows)
 		if err != nil {
 			return nil, fmt.Errorf("scan product: %w", err)
 		}

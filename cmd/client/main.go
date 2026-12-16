@@ -1,10 +1,10 @@
 package main
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"context"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/api"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/client"
-	tea "github.com/charmbracelet/bubbletea"
 	"log"
 	"os"
 )
@@ -18,7 +18,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := tea.NewProgram(client.New(context.Background(), c), tea.WithAltScreen()).Run(); err != nil {
+	model := client.New(context.Background(), c)
+	_, err = tea.NewProgram(model).Run()
+	if closeErr := model.Close(); closeErr != nil {
+		log.Print(closeErr)
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
 }

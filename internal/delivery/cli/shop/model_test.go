@@ -1,23 +1,23 @@
 package shop
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"context"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/api"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
-	tea "github.com/charmbracelet/bubbletea"
 	"strings"
 	"testing"
 )
 
-func key(value rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{value}} }
+func key(value rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: value, Text: string(value)} }
 
 func TestCatalogueAndCartNavigation(t *testing.T) {
 	c, _ := api.New("http://localhost:8080", "test-session")
 	m := New(context.Background(), c, false)
 	m.Update(result{kind: "catalogue", data: &productList{Items: []dto.Product{{ID: "id", Name: "Clavier", PriceTTCCents: 6000, Stock: 10}}}})
-	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if !strings.Contains(m.View(), "60,00 €") || m.page != "produit" {
-		t.Fatal(m.View())
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if !strings.Contains(m.View().Content, "60,00 €") || m.page != "produit" {
+		t.Fatal(m.View().Content)
 	}
 	m.Update(key('a'))
 	if m.form == nil {
@@ -25,13 +25,15 @@ func TestCatalogueAndCartNavigation(t *testing.T) {
 	}
 	m.form = nil
 	m.Update(result{kind: "panier", data: &dto.Cart{Items: []dto.CartLine{{ID: "line", Name: "Clavier", Quantity: 2, SubtotalTTCCents: 12000, IsActive: true, Stock: 10}}, TotalTTCCents: 12000}})
-	if !strings.Contains(m.View(), "120,00 €") {
-		t.Fatal(m.View())
+	if !strings.Contains(m.View().Content, "120,00 €") {
+		t.Fatal(m.View().Content)
 	}
 	m.Update(key('p'))
-	if !strings.Contains(m.status, "sauvegardé") {
-		t.Fatal("missing honest payment handoff")
+	if m.orders == nil {
+		t.Fatal("payment module missing")
 	}
+	m.Update(returnToCatalogue{})
+	m.Update(result{kind: "panier", data: &m.cart})
 	m.Update(key('m'))
 	if m.form == nil {
 		t.Fatal("edit quantity form missing")

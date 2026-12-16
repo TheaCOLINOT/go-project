@@ -2,6 +2,11 @@ package user
 
 import "time"
 
+const (
+	RoleAdmin    = "admin"
+	RoleCustomer = "customer"
+)
+
 type User struct {
 	ID           string
 	BusinessID   string

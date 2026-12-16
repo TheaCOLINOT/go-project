@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	applicationauth "github.com/TheaCOLINOT/go-project/internal/application/auth"
+	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/middleware"
 	domainuser "github.com/TheaCOLINOT/go-project/internal/domain/user"
 )
@@ -23,10 +24,11 @@ type authUseCases interface {
 
 type userUseCases interface {
 	GetByID(ctx context.Context, id string) (domainuser.User, error)
+	List(ctx context.Context, role string) ([]domainuser.User, error)
 }
 
 // NewRouter creates the HTTP routes for the application.
-func NewRouter(authService authUseCases, userService userUseCases, options ...RouterOption) http.Handler {
+func NewRouter(authService authUseCases, userService userUseCases, modules ...Module) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -93,10 +95,35 @@ func NewRouter(authService authUseCases, userService userUseCases, options ...Ro
 		w.WriteHeader(http.StatusNoContent)
 	})))
 
-	for _, option := range options {
-		option(mux, authService)
+	mux.Handle("GET /api/admin/users", middleware.RequireAdmin(authService, listUsers(userService)))
+
+	for _, module := range modules {
+		module.register(mux, authService)
 	}
 	return mux
+}
+
+type Module interface {
+	register(*http.ServeMux, authUseCases)
+}
+
+type accountHandler func(http.ResponseWriter, *http.Request, domainuser.User)
+
+func (handle accountHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	account, ok := middleware.UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	handle(w, r, account)
+}
+
+func authenticated(auth authUseCases, handle accountHandler) http.Handler {
+	return middleware.RequireAuth(auth, handle)
+}
+
+func adminOnly(auth authUseCases, handle accountHandler) http.Handler {
+	return middleware.RequireAdmin(auth, handle)
 }
 
 type credentialsRequest struct {
@@ -105,21 +132,13 @@ type credentialsRequest struct {
 }
 
 type loginResponse struct {
-	User        publicUserResponse `json:"user"`
-	AccessToken string             `json:"access_token"`
-	TokenType   string             `json:"token_type"`
+	User        dto.User `json:"user"`
+	AccessToken string   `json:"access_token"`
+	TokenType   string   `json:"token_type"`
 }
 
-type publicUserResponse struct {
-	ID          string `json:"id"`
-	BusinessID  string `json:"business_id"`
-	Email       string `json:"email"`
-	Role        string `json:"role"`
-	IsConfirmed bool   `json:"is_confirmed"`
-}
-
-func toUserResponse(account domainuser.User) publicUserResponse {
-	return publicUserResponse{
+func toUserResponse(account domainuser.User) dto.User {
+	return dto.User{
 		ID:          account.ID,
 		BusinessID:  account.BusinessID,
 		Email:       account.Email,
@@ -156,7 +175,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		errors.Is(err, applicationauth.ErrInvalidToken):
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 	case errors.Is(err, applicationauth.ErrInvalidEmail),
-		errors.Is(err, applicationauth.ErrInvalidPassword):
+		errors.Is(err, applicationauth.ErrInvalidPassword),
+		errors.Is(err, domainuser.ErrInvalidRole):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, domainuser.ErrEmailAlreadyExists):
 		writeError(w, http.StatusConflict, "email already exists")

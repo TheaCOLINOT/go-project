@@ -112,7 +112,7 @@ func (r *CartRepository) change(ctx context.Context, user, target string, quanti
 			return cart.View{}, err
 		}
 	}
-	p, err := scanProduct(tx.QueryRowContext(ctx, `SELECT `+productColumns+` FROM products WHERE id=$1 FOR SHARE`, productID))
+	p, err := scanCatalogueProduct(tx.QueryRowContext(ctx, `SELECT `+productColumns+` FROM products WHERE id=$1 FOR SHARE`, productID))
 	if err != nil {
 		return cart.View{}, err
 	}

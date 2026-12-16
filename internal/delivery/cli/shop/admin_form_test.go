@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/api"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestAdministratorFormSubmitsExactUnits(t *testing.T) {
@@ -53,15 +53,15 @@ func TestAdministratorFormSubmitsExactUnits(t *testing.T) {
 	p.Send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	time.Sleep(30 * time.Millisecond) // Let Huh's asynchronous focus command complete.
 	input := func(value string) {
-		p.Send(tea.KeyMsg{Type: tea.KeyCtrlA})
-		p.Send(tea.KeyMsg{Type: tea.KeyCtrlK})
-		p.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(value)})
-		p.Send(tea.KeyMsg{Type: tea.KeyEnter})
+		p.Send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
+		p.Send(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
+		p.Send(tea.PasteMsg{Content: value})
+		p.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 		time.Sleep(30 * time.Millisecond)
 	}
 	input("Clavier")
 	input("Description")
-	p.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	p.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	time.Sleep(30 * time.Millisecond)
 	input("5000")
 	input("2000")

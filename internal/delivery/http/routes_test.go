@@ -145,6 +145,13 @@ type routeUserStub struct {
 	account domainuser.User
 }
 
+func (s routeUserStub) List(_ context.Context, role string) ([]domainuser.User, error) {
+	if s.account.ID == "" || (role != "" && s.account.Role != role) {
+		return nil, nil
+	}
+	return []domainuser.User{s.account}, nil
+}
+
 func (s routeUserStub) GetByID(_ context.Context, id string) (domainuser.User, error) {
 	if id != s.account.ID {
 		return domainuser.User{}, domainuser.ErrNotFound

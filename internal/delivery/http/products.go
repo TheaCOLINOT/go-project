@@ -14,6 +14,10 @@ import (
 // RouterOption registers an independently assembled application module.
 type RouterOption func(*http.ServeMux, authUseCases)
 
+func (option RouterOption) register(mux *http.ServeMux, auth authUseCases) {
+	option(mux, auth)
+}
+
 type productUseCases interface {
 	Create(context.Context, product.Product) (product.Product, error)
 	FindByID(context.Context, string) (product.Product, error)
@@ -22,14 +26,7 @@ type productUseCases interface {
 }
 
 func requireAdmin(auth authUseCases, next http.HandlerFunc) http.Handler {
-	return middleware.RequireAuth(auth, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		account, ok := middleware.UserFromContext(r.Context())
-		if !ok || account.Role != "admin" {
-			writeError(w, http.StatusForbidden, "administrator role required")
-			return
-		}
-		next(w, r)
-	}))
+	return middleware.RequireAdmin(auth, next)
 }
 
 func productDTO(p product.Product) (dto.Product, error) {

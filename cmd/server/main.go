@@ -13,6 +13,8 @@ import (
 
 	applicationauth "github.com/TheaCOLINOT/go-project/internal/application/auth"
 	applicationcart "github.com/TheaCOLINOT/go-project/internal/application/cart"
+	applicationorder "github.com/TheaCOLINOT/go-project/internal/application/order"
+	applicationpayment "github.com/TheaCOLINOT/go-project/internal/application/payment"
 	applicationproduct "github.com/TheaCOLINOT/go-project/internal/application/product"
 	applicationuser "github.com/TheaCOLINOT/go-project/internal/application/user"
 	"github.com/TheaCOLINOT/go-project/internal/config"
@@ -45,12 +47,19 @@ func run() error {
 	tokens := postgres.NewAuthTokenRepository(db)
 	authService := applicationauth.New(users, tokens, passwordHasher{})
 	userService := applicationuser.New(users)
+	orders := postgres.NewOrderRepository(db)
+	orderService := applicationorder.New(orders)
+	paymentService := applicationpayment.New(postgres.NewPaymentRepository(db))
 
 	server := &http.Server{
 		Addr: config.HTTPAddress(),
 		Handler: deliveryhttp.NewRouter(authService, userService,
 			deliveryhttp.WithProducts(applicationproduct.New(postgres.NewProductRepository(db))),
-			deliveryhttp.WithCart(applicationcart.New(postgres.NewCartRepository(db)))),
+			deliveryhttp.WithCart(applicationcart.New(postgres.NewCartRepository(db))),
+			deliveryhttp.OrderRoutes(orderService),
+			deliveryhttp.PaymentRoutes(paymentService),
+			deliveryhttp.AdminOrderRoutes(applicationorder.NewAdmin(orders), userService),
+		),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
