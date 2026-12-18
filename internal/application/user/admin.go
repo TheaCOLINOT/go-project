@@ -6,6 +6,7 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/TheaCOLINOT/go-project/internal/application/auth"
 	"github.com/TheaCOLINOT/go-project/internal/domain/identifier"
 	domain "github.com/TheaCOLINOT/go-project/internal/domain/user"
 )
@@ -44,25 +45,18 @@ func validEmail(email string) (string, error) {
 func validRole(role string) bool { return role == domain.RoleAdmin || role == domain.RoleCustomer }
 
 func (s *AdminService) Create(ctx context.Context, email, password, role string, confirmed bool) (domain.User, error) {
-	email, err := validEmail(email)
-	if err != nil {
-		return domain.User{}, err
-	}
 	if role == "" {
 		role = domain.RoleCustomer
 	}
-	if !validRole(role) || len(password) < 8 || len(password) > 256 {
+	if !validRole(role) {
 		return domain.User{}, domain.ErrInvalidInput
 	}
-	hash, err := s.hash(password)
+	account, err := auth.NewAccount(email, password, s.hash)
 	if err != nil {
 		return domain.User{}, err
 	}
-	code, err := identifier.NewBusiness("USR")
-	if err != nil {
-		return domain.User{}, err
-	}
-	return s.users.Create(ctx, domain.User{BusinessID: code, Email: email, PasswordHash: hash, Role: role, IsConfirmed: confirmed})
+	account.Role, account.IsConfirmed = role, confirmed
+	return s.users.Create(ctx, account)
 }
 
 func (s *AdminService) Get(ctx context.Context, id string) (domain.User, error) {

@@ -1,13 +1,15 @@
 package http
 
 import (
+	"net/http"
+
 	application "github.com/TheaCOLINOT/go-project/internal/application/user"
 	domain "github.com/TheaCOLINOT/go-project/internal/domain/user"
-	"net/http"
 )
 
 type userAdminRoutes struct{ service *application.AdminService }
 
+// UserAdminRoutes exposes account management behind the shared administrator guard.
 func UserAdminRoutes(service *application.AdminService) Module { return userAdminRoutes{service} }
 func (h userAdminRoutes) register(mux *http.ServeMux, auth authUseCases) {
 	mux.Handle("GET /api/admin/users/{id}", adminOnly(auth, func(w http.ResponseWriter, r *http.Request, _ domain.User) {

@@ -27,6 +27,7 @@ type result struct {
 type login struct {
 	Token string `json:"access_token"`
 	User  struct {
+		ID    string `json:"id"`
 		Role  string `json:"role"`
 		Email string `json:"email"`
 	} `json:"user"`
@@ -61,8 +62,12 @@ type Model struct {
 	submit                func() tea.Cmd
 	filter                string
 	orders                *orders.Model
+	userID                string
 	email                 string
 	ownsToken             bool
+	pendingEmail          string
+	users                 []dto.User
+	selectedUser          dto.User
 	// DisableLogin preserves the identity already authenticated by SSH.
 	DisableLogin bool
 }
@@ -73,7 +78,7 @@ func New(ctx context.Context, c *api.Client, admin bool) *Model {
 	s.Spinner = spinner.Dot
 	m := &Model{ctx: ctx, api: c, admin: admin, page: "catalogue", width: 80, height: 24, spinner: s}
 	if c.Token == "" {
-		m.loginForm()
+		m.welcomeForm()
 	}
 	return m
 }
@@ -106,7 +111,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if response, ok := msg.(signedOut); ok {
 		m.busy = false
-		m.loginForm()
+		m.welcomeForm()
 		m.status = response.notice
 		if response.err != nil {
 			m.status += " Déconnexion serveur non confirmée : " + response.err.Error()
@@ -136,14 +141,60 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.busy = false
 		if response.err != nil {
 			m.status = response.err.Error()
+			if failure, ok := response.err.(*api.Error); ok && failure.Status == 401 && m.api.Token != "" {
+				m.clearSession()
+				m.status = "Session expirée ou révoquée. Reconnecte-toi."
+				return m, m.welcomeForm()
+			}
 			if response.kind == "login" {
 				m.loginForm()
 				return m, m.form.Init()
+			}
+			if response.kind == "registered" || response.kind == "confirmed" || response.kind == "resent" || response.kind == "forgot" || response.kind == "reset" {
+				return m, m.welcomeForm()
+			}
+			if strings.HasPrefix(response.kind, "user") {
+				return m, m.usersForm()
 			}
 			return m, nil
 		}
 		m.status = ""
 		switch response.kind {
+		case "users":
+			m.users = *response.data.(*[]dto.User)
+			return m, m.usersForm()
+		case "userDetail":
+			m.selectedUser = *response.data.(*dto.User)
+			return m, m.userActions()
+		case "userSaved":
+			if u := response.data.(*dto.User); u.ID == m.userID && m.userID != "" {
+				oldClient := m.api
+				m.clearSession()
+				m.busy = true
+				return m, revokeSession(oldClient, "Compte modifié. Reconnecte-toi.")
+			}
+			m.status = "Utilisateur enregistré."
+			return m, m.loadUsers()
+		case "userDeleted":
+			m.status = "Compte supprimé ; commandes conservées."
+			return m, m.loadUsers()
+		case "registered":
+			m.status = "Compte créé. Saisis le code reçu par e-mail pour le confirmer."
+			return m, m.confirmForm(m.pendingEmail)
+		case "confirmed":
+			m.status = "Compte confirmé. Tu peux te connecter."
+			m.loginForm()
+			return m, m.form.Init()
+		case "resent":
+			m.status = "Un nouveau code a été envoyé."
+			return m, m.confirmForm(m.pendingEmail)
+		case "forgot":
+			m.status = "Si le compte existe, un code a été envoyé par e-mail."
+			return m, m.resetForm(m.pendingEmail)
+		case "reset":
+			m.status = "Mot de passe modifié. Tu peux te connecter."
+			m.loginForm()
+			return m, m.form.Init()
 		case "catalogue":
 			m.products = response.data.(*productList).Items
 			m.page = "catalogue"
@@ -160,6 +211,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, revokeSession(m.api.WithToken(value.Token), m.status)
 			}
 			m.api = m.api.WithToken(value.Token)
+			m.userID = value.User.ID
 			m.email, m.ownsToken = value.User.Email, true
 			return m, m.loadCatalogue()
 		case "categories":
@@ -182,6 +234,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if m.form != nil {
+		if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "esc" {
+			m.form, m.submit = nil, nil
+			m.status = "Saisie annulée."
+			if m.api.Token == "" {
+				return m, m.welcomeForm()
+			}
+			return m, m.loadCatalogue()
+		}
 		updated, cmd := m.form.Update(msg)
 		if form, ok := updated.(*huh.Form); ok {
 			m.form = form
@@ -196,6 +256,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.form.State == huh.StateAborted {
 			m.form = nil
 			m.status = "Saisie annulée."
+			if m.api.Token == "" {
+				return m, m.welcomeForm()
+			}
 			return m, nil
 		}
 		return m, cmd
@@ -204,7 +267,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	if m.api.Token == "" && key.String() != "q" {
+		return m, m.welcomeForm()
+	}
 	switch key.String() {
+	case "u":
+		if m.admin {
+			return m, m.loadUsers()
+		}
 	case "q":
 		return m, tea.Quit
 	case "l":
@@ -213,12 +283,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		oldClient := m.api
-		m.api = m.api.WithToken("")
-		m.cart, m.detail = dto.Cart{}, dto.Product{}
-		m.products, m.categories = nil, nil
-		m.orders, m.form, m.submit = nil, nil, nil
-		m.email, m.filter, m.status = "", "", ""
-		m.ownsToken, m.busy, m.cursor, m.page = false, true, 0, "connexion"
+		m.clearSession()
+		m.busy = true
 		return m, tea.Batch(m.spinner.Tick, revokeSession(oldClient, ""))
 	case "c":
 		return m, m.loadCatalogue()
@@ -299,7 +365,7 @@ func (m *Model) View() tea.View {
 		if m.status != "" {
 			notice = styles.Failure.Render(m.status) + "\n\n"
 		}
-		return terminalView(title + "\n\n" + notice + m.form.View())
+		return terminalView(title + "\n\n" + notice + m.form.View() + "\nÉchap : retour · Ctrl+C : quitter")
 	}
 	if m.busy {
 		return terminalView(title + "\n\n" + m.spinner.View() + " Chargement…")
@@ -369,6 +435,9 @@ func (m *Model) View() tea.View {
 		help += " · l : connexion"
 	}
 	help += " · q : quitter"
+	if m.admin {
+		help += " · u : utilisateurs"
+	}
 	return terminalView(title + "\n\n" + body.String() + "\n" + styles.Muted.Render(help))
 }
 
@@ -385,7 +454,7 @@ func (m *Model) openOrders(payment bool) tea.Cmd {
 	return m.orders.Init()
 }
 
-// Close revokes only sessions opened by this local interface.
+// Close revokes only sessions opened by this interface.
 func (m *Model) Close() error {
 	if !m.ownsToken || m.api.Token == "" {
 		return nil
@@ -544,3 +613,13 @@ func (m *Model) productForm() tea.Cmd {
 }
 
 func ptr[T any](value T) *T { return &value }
+
+func (m *Model) clearSession() {
+	m.api = m.api.WithToken("")
+	m.cart, m.detail = dto.Cart{}, dto.Product{}
+	m.products, m.categories, m.users = nil, nil, nil
+	m.selectedUser = dto.User{}
+	m.orders, m.form, m.submit = nil, nil, nil
+	m.userID, m.email, m.pendingEmail, m.filter, m.status = "", "", "", "", ""
+	m.ownsToken, m.busy, m.cursor, m.page = false, false, 0, "accueil"
+}
