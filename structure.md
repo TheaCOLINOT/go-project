@@ -61,7 +61,8 @@ ecommerce/
 │   ├── 002_create_products.sql
 │   ├── 003_create_carts.sql
 │   ├── 004_create_orders.sql
-│   └── 005_create_payments.sql
+│   ├── 005_create_payments.sql
+│   └── 006_seed_categories.sql
 │
 ├── tests/
 │   ├── integration/
