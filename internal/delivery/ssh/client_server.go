@@ -29,13 +29,16 @@ type sessionState struct {
 
 func (s *sessionState) close() {
 	s.cleanup.Do(func() {
+		if s.api.Token == "" {
+			return
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = s.api.Do(ctx, "POST", "/api/auth/logout", nil, nil)
 	})
 }
 
-// NewClientServer bridges SSH authentication to P1's existing HTTP login.
+// NewClientServer opens the shared client interface over SSH.
 // It exposes only the client TUI, never an operating-system shell.
 func NewClientServer(baseURL string, signer charmssh.Signer) (*charmssh.Server, error) {
 	base, err := api.New(baseURL, "")
@@ -58,6 +61,14 @@ func NewClientServer(baseURL string, signer charmssh.Signer) (*charmssh.Server, 
 		state := &sessionState{api: base.WithToken(response.Token)}
 		ctx.SetValue(sessionKey{}, state)
 		go func() { <-ctx.Done(); state.close() }()
+		return true
+	}
+	// The public entry point opens the application menu without an API session.
+	server.KeyboardInteractiveHandler = func(ctx charmssh.Context, _ gossh.KeyboardInteractiveChallenge) bool {
+		if ctx.User() != "boutique" {
+			return false
+		}
+		ctx.SetValue(sessionKey{}, &sessionState{api: base.WithToken("")})
 		return true
 	}
 	var pending sync.Map
@@ -90,7 +101,8 @@ func NewClientServer(baseURL string, signer charmssh.Signer) (*charmssh.Server, 
 			pty.Window.Width, pty.Window.Height = 80, 24
 		}
 		model := client.New(session.Context(), state.api)
-		model.DisableLogin = true
+		model.DisableLogin = state.api.Token != ""
+		defer model.Close()
 		program := tea.NewProgram(model, tea.WithContext(session.Context()), tea.WithInput(session), tea.WithOutput(session), tea.WithEnvironment([]string{"TERM=" + pty.Term}), tea.WithoutSignalHandler(), tea.WithWindowSize(pty.Window.Width, pty.Window.Height))
 		done := make(chan struct{})
 		defer close(done)

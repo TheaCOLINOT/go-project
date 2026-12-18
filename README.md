@@ -6,7 +6,8 @@ paiement simulé et gestion des commandes, avec interfaces terminal et SSH.
 
 Le lancement, les interfaces, les routes et les tests sont décrits dans
 [Produits et panier](docs/produits-panier.md) et
-[Commandes et paiement](docs/commandes.md).
+[Commandes et paiement](docs/commandes.md), ainsi que dans
+[Comptes et utilisateurs](docs/comptes-utilisateurs.md).
 
 Les conventions de code et d'architecture sont décrites dans
 [CONVENTIONS.md](CONVENTIONS.md).
@@ -20,11 +21,13 @@ Mailpit avec Docker Compose.
 docker compose up -d --wait db mailpit
 ```
 
-Les migrations 001 à 006 sont exécutées dans l'ordre lors de la création du
-volume `postgres_data`. La dernière ajoute les catégories Informatique et Livres.
+Les migrations 001 à 007 sont exécutées dans l'ordre lors de la création du
+volume `postgres_data`. La migration 006 ajoute les catégories Informatique et Livres.
 Sur un volume existant, [appliquez la migration 006](docs/produits-panier.md#base-existante)
 une seule fois pour ajouter les catégories manquantes en conservant vos données.
 Les identifiants de développement sont configurables dans `.env`.
+La migration 007 permet de supprimer un compte en conservant ses commandes.
+Sur une base existante, [appliquez-la avant de lancer cette version](docs/comptes-utilisateurs.md#base-existante).
 
 La commande suivante crée le premier compte administrateur, déjà confirmé.
 
@@ -136,4 +139,6 @@ dans le panier, `p` ouvre le paiement simulé, avec la même session.
 Le [guide de démonstration SSH](docs/commandes.md#accès-ssh-client-et-administrateur)
 décrit le lancement simultané du client sur le port 2222 et de l'administration
 sur le port 2223. Le terminal administrateur propose la création de produits
-avec `n` et la gestion des commandes avec `o`.
+avec `n`, la gestion des commandes avec `o` et celle des utilisateurs avec `u`.
+Le client propose l'inscription et la récupération du compte depuis l'accueil,
+également accessible avec `ssh -t -p 2222 boutique@localhost`.
