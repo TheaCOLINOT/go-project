@@ -68,6 +68,7 @@ func run() error {
 		Handler: deliveryhttp.NewRouter(authService, userService,
 			deliveryhttp.WithProducts(applicationproduct.New(postgres.NewProductRepository(db))),
 			deliveryhttp.WithCart(applicationcart.New(postgres.NewCartRepository(db))),
+			deliveryhttp.UserAdminRoutes(applicationuser.NewAdmin(users, security.HashPassword)),
 			deliveryhttp.OrderRoutes(orderService),
 			deliveryhttp.PaymentRoutes(paymentService),
 			deliveryhttp.AdminOrderRoutes(applicationorder.NewAdmin(orders), userService),

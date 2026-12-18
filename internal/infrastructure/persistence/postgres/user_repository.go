@@ -77,7 +77,7 @@ func (r *UserRepository) CreateFirstAdmin(ctx context.Context, account domainuse
 func (r *UserRepository) FindByID(ctx context.Context, id string) (domainuser.User, error) {
 	account, err := scanUser(r.db.QueryRowContext(ctx, `
 		SELECT id, business_id, email, password_hash, role, is_confirmed, created_at
-		FROM users WHERE id = $1`, id))
+		FROM users WHERE id = $1 AND NOT is_deleted`, id))
 	if err != nil {
 		return domainuser.User{}, fmt.Errorf("find user by ID: %w", err)
 	}
@@ -88,7 +88,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id string) (domainuser.Us
 func (r *UserRepository) FindByEmail(ctx context.Context, email string) (domainuser.User, error) {
 	account, err := scanUser(r.db.QueryRowContext(ctx, `
 		SELECT id, business_id, email, password_hash, role, is_confirmed, created_at
-		FROM users WHERE lower(email) = lower($1)`, email))
+		FROM users WHERE lower(email) = lower($1) AND NOT is_deleted`, email))
 	if err != nil {
 		return domainuser.User{}, fmt.Errorf("find user by email: %w", err)
 	}
@@ -98,7 +98,7 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (domainu
 func (r *UserRepository) List(ctx context.Context, role string) ([]domainuser.User, error) {
 	rows, err := r.db.QueryContext(ctx, `
         SELECT id, business_id, email, role, is_confirmed, created_at
-        FROM users WHERE $1::text = '' OR role = $1
+        FROM users WHERE NOT is_deleted AND ($1::text = '' OR role = $1)
         ORDER BY lower(email), id`, role)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
@@ -120,7 +120,7 @@ func (r *UserRepository) Confirm(ctx context.Context, id string) (domainuser.Use
 	account, err := scanUser(r.db.QueryRowContext(ctx, `
 		UPDATE users
 		SET is_confirmed = true
-		WHERE id = $1
+		WHERE id = $1 AND NOT is_deleted
 		RETURNING id, business_id, email, password_hash, role, is_confirmed, created_at`, id))
 	if err != nil {
 		return domainuser.User{}, fmt.Errorf("confirm user: %w", err)
@@ -133,7 +133,7 @@ func (r *UserRepository) UpdatePassword(ctx context.Context, id, passwordHash st
 	account, err := scanUser(r.db.QueryRowContext(ctx, `
 		UPDATE users
 		SET password_hash = $2
-		WHERE id = $1
+		WHERE id = $1 AND NOT is_deleted
 		RETURNING id, business_id, email, password_hash, role, is_confirmed, created_at`, id, passwordHash))
 	if err != nil {
 		return domainuser.User{}, fmt.Errorf("update user password: %w", err)

@@ -286,6 +286,10 @@ func bearerToken(r *http.Request) (string, error) {
 
 func writeServiceError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, domainuser.ErrProtectedAccount):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, domainuser.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, applicationauth.ErrInvalidCredentials),
 		errors.Is(err, applicationauth.ErrInvalidToken):
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
