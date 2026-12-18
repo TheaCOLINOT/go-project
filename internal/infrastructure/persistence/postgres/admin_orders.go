@@ -47,7 +47,7 @@ func (r *OrderRepository) Create(ctx context.Context, actor, email string, selec
 	}
 	defer tx.Rollback()
 	err = tx.QueryRowContext(ctx, `SELECT id,email FROM users WHERE lower(email)=lower($1)
-        AND role='customer' FOR SHARE`, email).Scan(&o.UserID, &o.CustomerEmail)
+        AND role='customer' AND NOT is_deleted FOR SHARE`, email).Scan(&o.UserID, &o.CustomerEmail)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, order.ErrCustomer
 	}

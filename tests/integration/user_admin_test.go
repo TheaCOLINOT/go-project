@@ -2,6 +2,7 @@ package integration
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -93,6 +94,17 @@ func TestUserAdministration(t *testing.T) {
 	var email, hash string
 	if err := db.QueryRow(`SELECT email,password_hash FROM users WHERE id=$1 AND is_deleted`, created.ID).Scan(&email, &hash); err != nil || hash != "" || email == "updated@example.com" {
 		t.Fatal("account not anonymized", err)
+	}
+	for _, address := range []string{"updated@example.com", email} {
+		body := fmt.Sprintf(`{"customer_email":%q,"items":[{"product_code":%q,"quantity":1}]}`, address, product.BusinessID)
+		request(t, h, "POST", "/api/admin/orders", admin, body, 404)
+	}
+	var count, stock int
+	if err := db.QueryRow(`SELECT count(*) FROM orders WHERE user_id=$1`, created.ID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("commandes après suppression du compte : %d (%v)", count, err)
+	}
+	if err := db.QueryRow(`SELECT stock FROM products WHERE id=$1`, product.ID).Scan(&stock); err != nil || stock != 5 {
+		t.Fatalf("stock après refus de la commande : %d (%v)", stock, err)
 	}
 	request(t, h, "GET", "/api/admin/users/not-a-uuid", admin, "", 400)
 	request(t, h, "GET", "/api/admin/users/00000000-0000-4000-8000-000000000001", admin, "", 404)
