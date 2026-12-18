@@ -1,0 +1,96 @@
+name: boutique-go
+
+x-database: &database
+  POSTGRES_DB: ecommerce
+  POSTGRES_USER: ecommerce
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans le fichier .env}
+
+x-ssh: &ssh
+  profiles: [ssh]
+  image: ${COMPOSE_PROJECT_NAME}-app:local
+  pull_policy: never
+  user: "${BOUTIQUE_UID:-65532}:${BOUTIQUE_GID:-65532}"
+  restart: unless-stopped
+  read_only: true
+  healthcheck:
+    disable: true
+  depends_on:
+    server:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: *database
+    restart: unless-stopped
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ecommerce", "-d", "ecommerce"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.24.1
+    restart: unless-stopped
+
+  server:
+    image: ${COMPOSE_PROJECT_NAME}-app:local
+    build:
+      context: .
+      target: boutique
+    restart: unless-stopped
+    read_only: true
+    environment:
+      <<: *database
+      POSTGRES_HOST: db
+      SMTP_HOST: mailpit
+      API_URL: http://127.0.0.1:8080
+      TERM: xterm-256color
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  ssh-client:
+    <<: *ssh
+    entrypoint: ["/ssh-client"]
+    environment:
+      API_URL: http://server:8080
+      SSH_HOST_KEY: /keys/host
+      SSH_ADDR: 0.0.0.0:2222
+    volumes:
+      - &host-key
+        type: bind
+        source: ./.ssh/host_ed25519
+        target: /keys/host
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:2222:2222"
+
+  ssh-admin:
+    <<: *ssh
+    entrypoint: ["/ssh-admin"]
+    environment:
+      API_URL: http://server:8080
+      SSH_HOST_KEY: /keys/host
+      SSH_ADMIN_PUBLIC_KEY: /keys/admin.pub
+      SSH_ADMIN_ADDR: 0.0.0.0:2223
+    volumes:
+      - *host-key
+      - type: bind
+        source: ./.ssh/admin.pub
+        target: /keys/admin.pub
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:2223:2223"
+
+volumes:
+  postgres_data:
