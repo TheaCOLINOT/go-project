@@ -6,12 +6,33 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/cli/api"
 	"github.com/TheaCOLINOT/go-project/internal/delivery/http/dto"
+	"github.com/charmbracelet/x/ansi"
 )
+
+func TestDeleteConfirmationButtonsRemainVisibleAfterResize(t *testing.T) {
+	c, _ := api.New("http://localhost:8080", "administrator")
+	m := New(context.Background(), c, true)
+	m.selectedUser = dto.User{Email: "a.long.email.address.for.testing@example.com"}
+	m.deleteUserForm()
+	for _, width := range []int{80, 40, 100} {
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		visible := false
+		for _, line := range strings.Split(ansi.Strip(m.form.View()), "\n") {
+			if strings.Contains(line, "Yes") && strings.Contains(line, "No") && !strings.Contains(line, "enter") {
+				visible = true
+			}
+		}
+		if !visible {
+			t.Fatalf("confirmation choices hidden at width %d: %s", width, m.form.View())
+		}
+	}
+}
 
 func TestAdministratorUserJourney(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000001"

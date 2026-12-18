@@ -19,6 +19,7 @@ func (m *Model) welcomeForm() tea.Cmd {
 	choices = append(choices, huh.NewOption("Confirmer mon compte", "confirm"), huh.NewOption("Renvoyer le code de confirmation", "resend"), huh.NewOption("Mot de passe oublié", "forgot"), huh.NewOption("J’ai un code de réinitialisation", "reset"), huh.NewOption("Quitter", "quit"))
 	return m.setForm(huh.NewForm(huh.NewGroup(huh.NewSelect[string]().Key("action").Title("Bienvenue").Options(choices...).Value(&action))), func() tea.Cmd {
 		m.busy = false
+		m.status = ""
 		switch action {
 		case "login":
 			m.loginForm()
@@ -47,6 +48,7 @@ func passwordInput(value string) error {
 }
 
 func (m *Model) registerForm() tea.Cmd {
+	m.page = "inscription"
 	var email, password, confirmation string
 	return m.setForm(huh.NewForm(huh.NewGroup(
 		huh.NewInput().Key("email").Title("Adresse e-mail").Value(&email),
@@ -79,6 +81,7 @@ func codeInput(value string) error {
 }
 
 func (m *Model) confirmForm(email string) tea.Cmd {
+	m.page = "confirmation"
 	var code string
 	return m.setForm(huh.NewForm(huh.NewGroup(huh.NewInput().Key("email").Title("Adresse e-mail").Value(&email), huh.NewInput().Key("code").Title("Code de confirmation reçu par e-mail").Value(&code).Validate(codeInput))), func() tea.Cmd {
 		return m.call("confirmed", "POST", "/api/auth/confirm", map[string]string{"email": strings.TrimSpace(email), "code": code}, &dto.User{})
@@ -86,6 +89,7 @@ func (m *Model) confirmForm(email string) tea.Cmd {
 }
 
 func (m *Model) emailForm(title, path, kind string) tea.Cmd {
+	m.page = title
 	var email string
 	return m.setForm(huh.NewForm(huh.NewGroup(huh.NewInput().Key("email").Title(title+" · adresse e-mail").Value(&email))), func() tea.Cmd {
 		m.pendingEmail = strings.TrimSpace(email)
@@ -94,6 +98,7 @@ func (m *Model) emailForm(title, path, kind string) tea.Cmd {
 }
 
 func (m *Model) resetForm(email string) tea.Cmd {
+	m.page = "réinitialisation"
 	var code, password, confirmation string
 	return m.setForm(huh.NewForm(huh.NewGroup(
 		huh.NewInput().Key("email").Title("Adresse e-mail").Value(&email),

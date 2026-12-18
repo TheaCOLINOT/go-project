@@ -130,10 +130,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
-		m.width = size.Width
-		m.height = size.Height
+		if size.Width > 0 {
+			m.width = size.Width
+		}
+		if size.Height > 0 {
+			m.height = size.Height
+		}
 		if m.form != nil {
-			m.form.WithWidth(max(20, min(80, size.Width-4)))
+			m.form.WithWidth(max(20, min(80, m.width-4)))
+			_, cmd := m.form.Update(tea.WindowSizeMsg{Width: m.width, Height: max(6, m.height-6)})
+			return m, cmd
 		}
 		return m, nil
 	}
@@ -426,18 +432,15 @@ func (m *Model) View() tea.View {
 	}
 	help := "↑/↓ : sélection · Entrée : fiche · / : rechercher · c : catalogue\n"
 	if m.admin {
-		help += "n : créer un produit"
+		help += "n : créer un produit · u : utilisateurs"
 	} else {
 		help += "b : panier"
 	}
-	help += " · o : commandes · r : actualiser"
+	help += " · o : commandes · r : actualiser\n"
 	if !m.DisableLogin {
-		help += " · l : connexion"
+		help += "l : changer de compte · "
 	}
-	help += " · q : quitter"
-	if m.admin {
-		help += " · u : utilisateurs"
-	}
+	help += "q : quitter"
 	return terminalView(title + "\n\n" + body.String() + "\n" + styles.Muted.Render(help))
 }
 
@@ -491,7 +494,8 @@ func revokeSession(client *api.Client, notice string) tea.Cmd {
 func (m *Model) setForm(form *huh.Form, submit func() tea.Cmd) tea.Cmd {
 	m.form = form.WithWidth(max(20, min(80, m.width-4)))
 	m.submit = submit
-	return m.form.Init()
+	_, resize := m.form.Update(tea.WindowSizeMsg{Width: m.width, Height: max(6, m.height-6)})
+	return tea.Batch(m.form.Init(), resize)
 }
 
 func (m *Model) loginForm() {
