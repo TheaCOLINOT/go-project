@@ -27,7 +27,8 @@ docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d 
 
 ### Comptes et interfaces
 
-Créez un client via `POST /api/auth/register`, puis confirmez son compte avec
+Créez un client depuis l'accueil de `go run ./cmd/client` ou via
+`POST /api/auth/register`, puis confirmez son compte avec
 le code reçu dans [Mailpit](http://127.0.0.1:8025). Les requêtes sont détaillées
 dans le [guide de connexion](../README.md#authentification-et-utilisateurs).
 Pour créer le premier administrateur, utilisez la commande suivante puis
@@ -131,6 +132,8 @@ La session affiche la même interface client et suit les redimensionnements
 du terminal. Les connexions ont des jetons séparés, révoqués à la fermeture.
 Pour changer de compte, fermer la connexion et en ouvrir une nouvelle.
 Le serveur expose uniquement l’interface client, sans shell système.
+Pour s'inscrire ou récupérer un compte avant connexion, utiliser
+`ssh -t -p 2222 boutique@localhost`. Voir [Comptes et utilisateurs](comptes-utilisateurs.md).
 
 ## Intégration avec les autres modules
 

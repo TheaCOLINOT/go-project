@@ -87,7 +87,7 @@ func checkScreen(t *testing.T, client *gossh.Client, rows, columns int) {
 		for {
 			n, err := out.Read(buf)
 			output.Write(buf[:n])
-			if bytes.Contains(output.Bytes(), []byte("Connexion")) {
+			if bytes.Contains(output.Bytes(), []byte("Bienvenue")) {
 				ready <- nil
 				return
 			}

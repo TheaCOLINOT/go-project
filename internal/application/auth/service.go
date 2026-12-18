@@ -104,6 +104,11 @@ func (s *Service) Register(ctx context.Context, email, password string) (domainu
 	return created, nil
 }
 
+// NewAccount validates credentials and builds an unsaved customer account.
+func NewAccount(email, password string, hash func(string) (string, error)) (domainuser.User, error) {
+	return newAccount(email, password, hash)
+}
+
 func newAccount(email, password string, hash func(string) (string, error)) (domainuser.User, error) {
 	email, err := normalizeEmail(email)
 	if err != nil {

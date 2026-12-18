@@ -76,3 +76,25 @@ func TestCartCodeIsVisible(t *testing.T) {
 		t.Fatal("cart code missing")
 	}
 }
+
+func TestOwnAccountChangeClearsAdministratorData(t *testing.T) {
+	c, _ := api.New("http://localhost:8080", "admin-session")
+	m := New(context.Background(), c, true)
+	m.userID, m.ownsToken = "admin-id", true
+	m.users = []dto.User{{Email: "private@example.com"}}
+	m.selectedUser = m.users[0]
+	m.Update(result{kind: "userSaved", data: &dto.User{ID: "admin-id"}})
+	if m.api.Token != "" || m.ownsToken || len(m.users) != 0 || m.selectedUser.Email != "" {
+		t.Fatal("administrator state retained after own account update")
+	}
+}
+
+func TestRevokedSessionReturnsToWelcome(t *testing.T) {
+	c, _ := api.New("http://localhost:8080", "revoked-session")
+	m := New(context.Background(), c, true)
+	m.users = []dto.User{{Email: "private@example.com"}}
+	m.Update(result{kind: "users", err: &api.Error{Status: 401, Message: "invalid credentials"}})
+	if m.api.Token != "" || m.form == nil || len(m.users) != 0 || m.page != "accueil" {
+		t.Fatal("revoked session still displayed")
+	}
+}
