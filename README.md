@@ -9,9 +9,6 @@ Le lancement, les interfaces, les routes et les tests sont décrits dans
 [Commandes et paiement](docs/commandes.md), ainsi que dans
 [Comptes et utilisateurs](docs/comptes-utilisateurs.md).
 
-Pour ouvrir la boutique depuis le terminal d'un serveur Debian, suivez
-le [guide d'hébergement privé avec Docker Compose](docs/debian.md).
-
 Les conventions de code et d'architecture sont décrites dans
 [CONVENTIONS.md](CONVENTIONS.md).
 
